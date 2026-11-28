@@ -13,6 +13,11 @@
 </div>
 
 <div class="table-card">
+  <div class="table-toolbar">
+    <div class="toolbar-left">
+      <?= view('records/_section_menu', ['title' => $title ?? null]) ?>
+    </div>
+  </div>
   <div class="tools-table-scroll">
   <table id="mfTable" class="data-table">
     <thead>
@@ -62,7 +67,7 @@
         <thead>
           <tr>
             <th>Date</th><th>Asset Name/Model</th><th>Serial No.</th><th>Frequency</th>
-            <th>Work Performed</th><th>Status</th><th>Next Due</th><th>Performed By</th><th></th>
+            <th>Work Performed</th><th>Next Due</th><th>Performed By</th><th>Status</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -75,9 +80,9 @@
                 <td><input type="text" name="serial_number" value="<?= esc($e['serial_number'] ?? '') ?>"></td>
                 <td><input type="text" name="maintenance_frequency" value="<?= esc($e['maintenance_frequency'] ?? '') ?>"></td>
                 <td><input type="text" name="work_description" value="<?= esc($e['work_description'] ?? '') ?>"></td>
-                <td><input type="text" name="status" value="<?= esc($e['status'] ?? '') ?>"></td>
                 <td><input type="date" name="next_due_date" value="<?= esc($e['next_due_date'] ?? '') ?>"></td>
                 <td><input type="text" name="performed_by" value="<?= esc($e['performed_by'] ?? '') ?>"></td>
+                <td><input type="text" name="status" value="<?= esc($e['status'] ?? '') ?>"></td>
                 <td>
                   <div class="action-buttons">
                     <button type="submit" class="icon-btn" title="Save"><i class="bi bi-floppy-fill"></i></button>

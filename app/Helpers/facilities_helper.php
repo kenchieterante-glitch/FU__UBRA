@@ -106,3 +106,20 @@ if (!function_exists('tool_borrow_details')) {
         return $borrowDetails;
     }
 }
+
+if (!function_exists('fac_card_data')) {
+    // Each summary card's list as plain text, for the page script that recounts the cards when the list is filtered.
+    function fac_card_data(array $details): string
+    {
+        $text = fn($c) => trim(html_entity_decode(strip_tags(is_array($c) ? (string) ($c['raw'] ?? '') : (string) $c), ENT_QUOTES));
+        $data = [];
+        foreach ($details as $key => $d) {
+            $data[$key] = [
+                'columns' => array_values($d['columns']),
+                'rows'    => array_values(array_map(fn($row) => array_map($text, array_values($row)), $d['rows'])),
+            ];
+        }
+
+        return json_encode($data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?: '{}';
+    }
+}

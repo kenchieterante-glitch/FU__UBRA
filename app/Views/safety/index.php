@@ -59,6 +59,15 @@ $departments = $departments ?? [];
     </div>
   </div>
 
+<?php /* Holds the section icon while no equipment list with a search bar is showing */ ?>
+<div class="table-card" id="sectionHolder" style="margin-bottom:16px;">
+  <div class="table-toolbar">
+    <div class="toolbar-left">
+      <?= view('safety/_section_menu', ['title' => $title ?? null]) ?>
+    </div>
+  </div>
+</div>
+
   <!-- ── STATUS BOX LIST: shown when an overview card above is clicked ── -->
   <div class="maintenance-section" id="statusListSection" style="display:none">
     <div class="dp-header">
@@ -431,6 +440,7 @@ function switchRegTab(key) {
   document.querySelectorAll('.reg-pane').forEach(p => p.style.display = p.id === 'reg-pane-' + key ? '' : 'none');
 }
 document.querySelectorAll('.reg-pane').forEach(attachTableTools);
+  fuFollowSectionIcon('sectionHolder', '.reg-pane .tt-toolbar .toolbar-search');
   // feRegistry and airconRegistry come straight from the database
   // (fire_extinguishers / aircon_units) — see SafetyController::index().
   // Aircon units are registered from the mobile app; this just displays them.

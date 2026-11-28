@@ -26,6 +26,21 @@
   </div>
 </div>
 
+<?php
+$statusPath = trim(uri_string(), '/');
+$statusMenu = strpos($statusPath, 'facilities/') === 0 ? 'facilities/_section_menu' : (strpos($statusPath, 'security-dept/') === 0 ? 'safety/_section_menu' : null);
+?>
+<?php if ($statusMenu !== null): /* this page is shared with other departments */ ?>
+<?php /* Holds the section icon only while the open list has no search bar for it to sit in */ ?>
+<div class="table-card" id="sectionHolder" style="margin-bottom:16px;">
+  <div class="table-toolbar">
+    <div class="toolbar-left">
+      <?= view($statusMenu, ['title' => $title ?? null]) ?>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
+
 <div class="status-tables">
   <?php foreach ($cards as $i => $c): ?>
     <div class="status-table guard-card" id="st-<?= esc($c['key']) ?>" style="<?= $i === 0 ? '' : 'display:none;' ?>">
@@ -51,6 +66,7 @@
 function pickStatusCard(key) {
   document.querySelectorAll('.status-pick').forEach(b => b.classList.toggle('active', b.dataset.key === key));
   document.querySelectorAll('.status-table').forEach(t => t.style.display = t.id === 'st-' + key ? '' : 'none');
+  fuPlaceSectionIcon('sectionHolder');
 }
 function setupStatusCarousel() {
   const track = document.getElementById('statusCarouselTrack');
@@ -84,5 +100,6 @@ function setupStatusCarousel() {
 document.addEventListener('DOMContentLoaded', setupStatusCarousel);
 </script>
 <script src="<?= base_url('Assets/js/table-tools.js') ?>?v=<?= @filemtime(FCPATH . 'Assets/js/table-tools.js') ?>"></script>
-<script>document.querySelectorAll('.status-table').forEach(attachTableTools);</script>
+<script>document.querySelectorAll('.status-table').forEach(attachTableTools);
+fuPlaceSectionIcon('sectionHolder');</script>
 <?= $this->endSection() ?>

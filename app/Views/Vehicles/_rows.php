@@ -31,7 +31,6 @@ $normalize_status = fn($value) => strtolower(preg_replace('/[^a-z0-9]+/', '-', t
         </span>
       </td>
       <td><span class="status-badge status-<?= esc($inspectionClass) ?>"><?= esc($v['inspection_status']) ?></span></td>
-      <td><span class="avail-badge <?= esc($availClass) ?>"><?= esc($v['availability']) ?></span></td>
       <?php $prediction = $fuel_predictions[$v['id']] ?? ['hasData' => false]; ?>
       <td>
         <?php if (!empty($prediction['hasData'])): ?>
@@ -43,6 +42,7 @@ $normalize_status = fn($value) => strtolower(preg_replace('/[^a-z0-9]+/', '-', t
           <small class="page-subtitle" style="margin:0;">No fuel logs yet</small>
         <?php endif; ?>
       </td>
+      <td><span class="avail-badge <?= esc($availClass) ?>"><?= esc($v['availability']) ?></span></td>
       <td class="action-cell">
         <div class="action-buttons" onclick="event.stopPropagation()">
           <button type="button" class="icon-btn" onclick="openFuelLogModal(<?= (int) $v['id'] ?>, '<?= esc($v['vehicle_name'], 'js') ?>')" title="Log Fuel" aria-label="Log fuel for <?= esc($v['vehicle_name']) ?>"><i class="bi bi-fuel-pump-fill"></i></button>

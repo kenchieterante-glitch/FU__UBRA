@@ -21,7 +21,10 @@
   <div class="guard-main-column">
     <div class="guard-card">
       <div class="pane-header">
-        <div class="pane-title"><i class="bi bi-person-badge-fill"></i> Security Guard</div>
+        <div class="fe-toolbar-left">
+          <?= view('safety/_section_menu', ['title' => $title ?? null]) ?>
+          <div class="pane-title"><i class="bi bi-person-badge-fill"></i> Security Guard</div>
+        </div>
         <div class="pane-actions">
           <span class="guard-shift">On Duty: <strong>Guard Santos, J.</strong></span>
           <span class="guard-time" id="guardClock"></span>

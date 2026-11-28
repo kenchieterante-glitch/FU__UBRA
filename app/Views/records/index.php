@@ -23,39 +23,39 @@ $slug = fn($s) => strtolower(str_replace(' ', '-', trim((string) $s)));
     <?php $startView = $startView ?? 'records'; $disposalRows = $disposalRows ?? []; $archivedRows = $archivedRows ?? []; $canArchive = $canArchive ?? false; ?>
     <!-- ── STATS CARDS ──────────────────────────────────────────── -->
     <div class="stat-cards<?= !empty($canManageArchive) ? ' rec-stats-7' : '' ?>">
-        <div class="stat-card stat-card-clickable<?= $startView === 'records' ? ' is-active' : '' ?>" id="tabRecords" data-stat="total" onclick="<?= !empty($canArchive) ? "switchRecView('records');" : '' ?>filterRecordsByStat('total')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable<?= $startView === 'records' ? ' is-active' : '' ?>" id="tabRecords" data-stat="total" data-card="total" onclick="<?= !empty($canArchive) ? "switchRecView('records');" : '' ?>filterRecordsByStat('total')" role="button" tabindex="0">
             <span class="stat-icon tone-maroon"><i class="bi bi-folder2-open"></i></span>
             <h3>Total Records</h3>
             <div class="value"><?= (int) $stats['total_records'] ?></div>
         </div>
-        <div class="stat-card stat-card-clickable<?= $startView === 'archived' ? ' is-active' : '' ?>" id="tabArchived" data-stat="archived" onclick="<?= !empty($canArchive) ? "switchRecView('archived')" : "filterRecordsByStat('archived')" ?>" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable<?= $startView === 'archived' ? ' is-active' : '' ?>" id="tabArchived" data-stat="archived" data-card="archived" onclick="<?= !empty($canArchive) ? "switchRecView('archived')" : "filterRecordsByStat('archived')" ?>" role="button" tabindex="0">
             <span class="stat-icon tone-neutral"><i class="bi bi-archive-fill"></i></span>
             <h3>Archived Records</h3>
             <div class="value"><?= !empty($canArchive) ? count($archivedRows) : (int) $stats['archived_records'] ?></div>
         </div>
         <?php if (!empty($canManageArchive)): ?>
-        <div class="stat-card stat-card-clickable<?= $startView === 'disposal' ? ' is-active' : '' ?>" id="tabDisposal" data-stat="disposal" onclick="switchRecView('disposal')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable<?= $startView === 'disposal' ? ' is-active' : '' ?>" id="tabDisposal" data-stat="disposal" data-card="disposal" onclick="switchRecView('disposal')" role="button" tabindex="0">
             <span class="stat-icon tone-red"><i class="bi bi-trash3"></i></span>
             <h3>Disposed Records</h3>
             <div class="value"><?= count($disposalRows) ?></div>
         </div>
         <?php endif; ?>
-        <div class="stat-card stat-card-clickable" data-stat="reports" onclick="filterRecordsByStat('reports')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-stat="reports" data-card="reports" onclick="filterRecordsByStat('reports')" role="button" tabindex="0">
             <span class="stat-icon tone-gold"><i class="bi bi-file-earmark-text"></i></span>
             <h3>Reports Generated</h3>
             <div class="value"><?= (int) $stats['reports_generated'] ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" data-stat="pending" onclick="filterRecordsByStat('pending')" role="button" tabindex="0" title="Reports waiting to be completed">
+        <div class="stat-card stat-card-clickable" data-stat="pending" data-card="pending" onclick="filterRecordsByStat('pending')" role="button" tabindex="0" title="Reports waiting to be completed">
             <span class="stat-icon tone-gold"><i class="bi bi-hourglass-split"></i></span>
             <h3>Pending Reports</h3>
             <div class="value"><?= (int) ($stats['reports_pending'] ?? 0) ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" data-stat="completed" onclick="filterRecordsByStat('completed')" role="button" tabindex="0" title="Reports that are done">
+        <div class="stat-card stat-card-clickable" data-stat="completed" data-card="completed" onclick="filterRecordsByStat('completed')" role="button" tabindex="0" title="Reports that are done">
             <span class="stat-icon tone-green"><i class="bi bi-check2-circle"></i></span>
             <h3>Completed Reports</h3>
             <div class="value"><?= (int) ($stats['reports_completed'] ?? 0) ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" data-stat="today" onclick="filterRecordsByStat('today')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-stat="today" data-card="today" onclick="filterRecordsByStat('today')" role="button" tabindex="0">
             <span class="stat-icon tone-green"><i class="bi bi-calendar-day"></i></span>
             <h3>Today's Activities</h3>
             <div class="value"><?= (int) $stats['today_activities'] ?></div>
@@ -76,10 +76,23 @@ $slug = fn($s) => strtolower(str_replace(' ', '-', trim((string) $s)));
       .dsp-empty i{font-size:30px;display:block;margin-bottom:8px;color:#c9a9a9}
     </style>
 
+<?php /* Holds the section icon only while no search bar or list heading is showing */ ?>
+<div class="table-card" id="sectionHolder" style="margin-bottom:16px;">
+  <div class="table-toolbar">
+    <div class="toolbar-left">
+      <?= view('records/_section_menu', ['title' => $title ?? null]) ?>
+    </div>
+  </div>
+</div>
+
     <div id="viewRecords"<?= $startView !== 'records' ? ' style="display:none"' : '' ?>>
     <!-- ── FILTER BAR ───────────────────────────────────────────── -->
     <div class="rec-filter-bar">
         <div class="rec-filter-fields">
+            <div class="rec-search-wrap">
+                <input type="text" id="searchInput" placeholder="Search records…" oninput="filterTable()">
+                <i class="bi bi-search search-icon"></i>
+            </div>
             <?php
             $shownCats = $scopeModules
                 ? array_values(array_unique(array_map(fn($m) => \App\Libraries\DepartmentScope::categoryFor($m), $scopeModules)))
@@ -127,10 +140,6 @@ $slug = fn($s) => strtolower(str_replace(' ', '-', trim((string) $s)));
             </div>
         </div>
         <div class="rec-filter-actions">
-            <div class="rec-search-wrap">
-                <input type="text" id="searchInput" placeholder="Search records…" oninput="filterTable()">
-                <i class="bi bi-search search-icon"></i>
-            </div>
             <button type="button" class="rec-btn-outline" onclick="resetFilters()"><i class="bi bi-arrow-clockwise"></i> Reset</button>
         </div>
     </div>
@@ -620,8 +629,7 @@ function openExportModal(format) {
     document.getElementById('exportTo').value = '';
     // Remind the user which table filters are also applied.
     const parts = [];
-    const st = document.getElementById('statusFilter').value, dt = document.getElementById('dateFilter').value,
-          q = document.getElementById('searchInput').value.trim(), kd = getIconFilterValue('kindFilterGroup');
+    const { status: st, date: dt, kind: kd } = recFilters(), q = document.getElementById('searchInput').value.trim();
     if (kd) parts.push('type: ' + kd); if (st) parts.push('status: ' + st); if (dt) parts.push('date: ' + dt); if (q) parts.push('search: "' + q + '"');
     const note = document.getElementById('xpFilters');
     note.style.display = parts.length ? 'flex' : 'none';
@@ -655,11 +663,12 @@ function closeExportModal() {
 }
 
 function confirmExport() {
+    const picked = recFilters();
     const params = new URLSearchParams({
         module: document.getElementById('exportModuleSelect').value,
-        kind:   getIconFilterValue('kindFilterGroup'),
-        status: document.getElementById('statusFilter').value,
-        date:   document.getElementById('dateFilter').value,
+        kind:   picked.kind,
+        status: picked.status,
+        date:   picked.date,
         search: document.getElementById('searchInput').value.trim(),
         date_from: document.getElementById('exportFrom').value,
         date_to:   document.getElementById('exportTo').value,
@@ -668,42 +677,63 @@ function confirmExport() {
     closeExportModal();
 }
 
+let recCard = ''; // the summary card clicked, if any
+const REC_TODAY = '<?= date('Y-m-d') ?>';
+
+// The filters in force: the filter boxes, narrowed further by the clicked summary card (also used by Export).
+function recFilters() {
+    const f = {
+        kind: getIconFilterValue('kindFilterGroup'),
+        status: document.getElementById('statusFilter').value,
+        date: document.getElementById('dateFilter').value,
+    };
+    if (['reports', 'pending', 'completed'].includes(recCard)) f.kind = 'report';
+    if (recCard === 'archived') f.kind = 'archive';
+    if (recCard === 'pending' || recCard === 'completed') f.status = recCard;
+    if (recCard === 'today') f.date = REC_TODAY;
+    return f;
+}
+
 function filterTable() {
     const mod    = getIconFilterValue('moduleFilterGroup');
     const kind   = getIconFilterValue('kindFilterGroup');
     const status = document.getElementById('statusFilter').value;
     const date   = document.getElementById('dateFilter').value;
     const term   = document.getElementById('searchInput').value.toLowerCase().trim();
+    const report = row => row.dataset.kind === 'report';
 
-    document.querySelectorAll('#activityTable tbody tr[data-type]').forEach(row => {
-        const matchMod    = !mod || row.dataset.module === mod;
-        const matchKind   = !kind || row.dataset.kind === kind;
-        const matchStatus = !status || row.dataset.status === status;
-        const matchDate   = !date || row.dataset.date === date;
-        const matchTerm   = !term || row.dataset.search.includes(term);
-        const matches = matchMod && matchKind && matchStatus && matchDate && matchTerm;
-        row.classList.toggle('filtered-out', !matches);
+    const tests = {
+        total: null,
+        reports: report,
+        pending: row => report(row) && row.dataset.status === 'pending',
+        completed: row => report(row) && row.dataset.status === 'completed',
+        today: row => row.dataset.date === REC_TODAY,
+    };
+    <?php if (empty($canArchive)): /* otherwise the Archived card belongs to its own list */ ?>
+    tests.archived = row => row.dataset.kind === 'archive';
+    <?php endif; ?>
+
+    fuStatCards({
+        rows: document.querySelectorAll('#activityTable tbody tr[data-type]'),
+        inScope: row => (!mod || row.dataset.module === mod)
+            && (!kind || row.dataset.kind === kind)
+            && (!status || row.dataset.status === status)
+            && (!date || row.dataset.date === date)
+            && (!term || row.dataset.search.includes(term)),
+        tests,
+        selected: recCard,
+        show: (row, visible) => row.classList.toggle('filtered-out', !visible),
     });
 
     currentPage = 1;
     applyPagination();
 
-    // Keep the highlighted status box in step with what the filters are really showing.
-    const today = new Date().toISOString().slice(0, 10);
-    let which = null;
-    if (!mod && !term) {
-        if (!kind && !status && !date) which = 'total';
-        else if (kind === 'archive' && !status && !date) which = 'archived';
-        else if (kind === 'report' && !status && !date) which = 'reports';
-        else if (kind === 'report' && status === 'pending' && !date) which = 'pending';
-        else if (kind === 'report' && status === 'completed' && !date) which = 'completed';
-        else if (!kind && !status && date === today) which = 'today';
-    }
     const recView = document.getElementById('viewRecords');
-    if (!recView || recView.style.display !== 'none') setActiveStat(which);
+    if (!recView || recView.style.display !== 'none') setActiveStat(recCard || 'total');
 }
 
 function resetFilters() {
+    recCard = '';
     setIconFilterValue('moduleFilterGroup', '');
     setIconFilterValue('kindFilterGroup', '');
     document.getElementById('statusFilter').value = '';
@@ -733,36 +763,28 @@ function switchRecView(which) {
 
 function filterArchived(cat) {
     document.querySelectorAll('#arcCatTabs .rec-tab').forEach(b => b.classList.toggle('active', (b.dataset.cat || '') === cat));
-    document.querySelectorAll('#archivedTable tbody tr[data-cat]').forEach(r => { r.style.display = (!cat || r.dataset.cat === cat) ? '' : 'none'; });
+    let shown = 0;
+    document.querySelectorAll('#archivedTable tbody tr[data-cat]').forEach(r => { const on = !cat || r.dataset.cat === cat; r.style.display = on ? '' : 'none'; if (on) shown++; });
+    const value = document.querySelector('#tabArchived .value');
+    if (value) value.textContent = shown;
 }
 
 function filterDisposal(cat) {
     document.querySelectorAll('#dspCatTabs .rec-tab').forEach(b => b.classList.toggle('active', (b.dataset.cat || '') === cat));
-    document.querySelectorAll('#disposalTable tbody tr[data-cat]').forEach(r => { r.style.display = (!cat || r.dataset.cat === cat) ? '' : 'none'; });
+    let shown = 0;
+    document.querySelectorAll('#disposalTable tbody tr[data-cat]').forEach(r => { const on = !cat || r.dataset.cat === cat; r.style.display = on ? '' : 'none'; if (on) shown++; });
+    const value = document.querySelector('#tabDisposal .value');
+    if (value) value.textContent = shown;
 }
 
 function setActiveStat(kind) {
     document.querySelectorAll('.stat-card[data-stat]').forEach(c => c.classList.toggle('is-active', c.dataset.stat === kind));
 }
 function filterRecordsByStat(kind) {
-    // These filters act on the Records table, so leave the Archived / Disposal view first.
+    // These cards act on the Records table, so leave the Archived / Disposal view first.
     if (document.getElementById('viewRecords') && document.getElementById('viewRecords').style.display === 'none') switchRecView('records');
-    setIconFilterValue('moduleFilterGroup', '');
-    setIconFilterValue('kindFilterGroup', '');
-    document.getElementById('statusFilter').value = '';
-    document.getElementById('dateFilter').value = '';
-    document.getElementById('searchInput').value = '';
-
-    if (kind === 'archived') setIconFilterValue('kindFilterGroup', 'archive');
-    if (kind === 'reports')  setIconFilterValue('kindFilterGroup', 'report');
-    if (kind === 'pending' || kind === 'completed') {
-        setIconFilterValue('kindFilterGroup', 'report');
-        document.getElementById('statusFilter').value = kind;
-    }
-    if (kind === 'today')    document.getElementById('dateFilter').value = new Date().toISOString().slice(0, 10);
-
+    recCard = fuPickCard(recCard, kind, 'total');
     filterTable();
-    setActiveStat(kind);
 }
 
 document.querySelectorAll('.stat-card-clickable').forEach(card => {
@@ -794,7 +816,7 @@ function applyPagination() {
     const start = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
     const end   = Math.min(currentPage * PAGE_SIZE, total);
     document.getElementById('entriesLabel').textContent =
-        total === 0 ? 'No entries found' : `Showing ${start} to ${end} of ${total} entries`;
+        total === 0 ? 'No entries found' : `Showing ${start}–${end} of ${total} entries`;
 
     renderPagination(totalPages);
 }
@@ -830,7 +852,7 @@ function renderPagination(totalPages) {
     for (let p = start; p <= end; p++) addBtn(String(p), p, { active: p === currentPage });
     if (end < totalPages) { if (end < totalPages - 1) addEllipsis(); addBtn(String(totalPages), totalPages); }
 
-    addBtn('»', Math.min(totalPages, currentPage + 1), { disabled: currentPage === totalPages });
+    addBtn('Next »', Math.min(totalPages, currentPage + 1), { disabled: currentPage === totalPages });
 }
 
 // ── Record detail modal (Tools / Vehicle / Disposal) ──────────────
@@ -1025,6 +1047,23 @@ setTimeout(() => {
 
 // Initial pagination render
 applyPagination();
+
+// The section icon sits left of the search box (Records) or the list heading (Archived, Disposal),
+// and shows whichever of those is open.
+document.addEventListener('DOMContentLoaded', () => {
+    fuFollowSectionIcon('sectionHolder', '.rec-search-wrap, .rec-table-head .rec-table-title');
+    document.addEventListener('click', () => setTimeout(() => {
+        const select = document.getElementById('reportSection');
+        if (!select) return;
+        const open = Array.from(select.options).find(o => o.value === location.href.split('#')[0]);
+        if (open && !open.selected) {
+            // Also the default, so the change doesn't count as unsaved input and block the live refresh.
+            Array.from(select.options).forEach(o => { o.defaultSelected = o === open; });
+            open.selected = true;
+            select.closest('label').title = 'Section: ' + open.text;
+        }
+    }, 0));
+});
 </script>
 
 <?= $this->endSection() ?>

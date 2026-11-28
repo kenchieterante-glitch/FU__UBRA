@@ -15,6 +15,7 @@
 <div class="table-card">
   <div class="table-toolbar">
     <div class="toolbar-left">
+      <?= view('records/_section_menu', ['title' => $title ?? null]) ?>
       <div class="toolbar-search">
         <input type="text" id="mfSearch" class="search-box" placeholder="Search inspections…" oninput="filterMfTable('mfTable','mfSearch')">
         <i class="bi bi-search search-icon"></i>

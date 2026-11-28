@@ -24,6 +24,29 @@ class ToolsScope
     /** Tool actions a scoped role needs besides its category pages; each one checks the tool's category. */
     public const SCOPED_ACTION_PREFIXES = ['tools/refresh', 'tools/add', 'tools/edit', 'tools/borrow', 'tools/returnTool', 'tools/qr-pdf'];
 
+    /** Equipment Management pages in dropdown order: path => [label, tool category or null for the all-equipment pages]. */
+    private const PAGES = [
+        'tools'                  => ['All Equipment', null],
+        'tools/power-tools'      => ['Power Tools', 'Power Tools'],
+        'tools/consumable'       => ['Supplies & Materials', 'Consumable'],
+        'tools/sports-equipment' => ['Sports Equipment', 'Sports Equipment'],
+        'tools/borrowing'        => ['Borrowing', null],
+    ];
+
+    /** The pages this role may switch between: path => label. */
+    public static function menuFor(string $role): array
+    {
+        $allowed = self::categoriesFor($role);
+        $menu    = [];
+        foreach (self::PAGES as $path => [$label, $category]) {
+            if ($allowed === null || ($category !== null && in_array($category, $allowed, true))) {
+                $menu[$path] = $label;
+            }
+        }
+
+        return $menu;
+    }
+
     /** Tool categories the role may use, or null when it isn't limited to specific categories. */
     public static function categoriesFor(string $role): ?array
     {

@@ -154,7 +154,7 @@ class SecurityDeptController extends BaseController
         $gd = $this->guardData();
         $in = $this->inspectionData();
         $overdue = array_values(array_filter($equipment, fn($r) => $r['due'] === 'Overdue'));
-        $overdueRows = array_map(fn($r) => [$r['type'], $r['code'], $r['building'], $r['floor'] ?? '—', $this->shownState($r), $this->fmtDate($r['next'])], $overdue);
+        $overdueRows = array_map(fn($r) => [$r['type'], $r['code'], $r['building'], $r['floor'] ?? '—', $this->fmtDate($r['next']), $this->shownState($r)], $overdue);
         $details = [
             'sd_total'  => ['title' => 'All Safety Equipment'] + $fs['stat_detail']['fs_total'],
             'sd_attn'   => $fs['stat_detail']['fs_attention'],
@@ -525,7 +525,7 @@ class SecurityDeptController extends BaseController
         }
         uasort($keys, fn($a, $b) => strcasecmp($a['name'], $b['name']));
 
-        $cols = ['Key', 'Location', 'Floor', 'Tag ID', 'Status', 'With', 'Times Borrowed', 'Last Borrowed', 'Action'];
+        $cols = ['Key', 'Location', 'Floor', 'Tag ID', 'With', 'Times Borrowed', 'Last Borrowed', 'Status', 'Action'];
         // QR button for keys that have a Tag ID; keys that were only ever borrowed (never listed) get an "Add to list" button.
         $action = function ($k) {
             if ($k['registered']) {
@@ -534,7 +534,7 @@ class SecurityDeptController extends BaseController
             }
             return ['raw' => '<form method="post" action="' . base_url('security-dept/keys') . '" style="display:inline">' . csrf_field() . '<input type="hidden" name="key_name" value="' . esc($k['name']) . '"><button type="submit" class="fp-btn secondary" style="height:30px;padding:0 12px;font-size:12px;">Add to list</button></form>'];
         };
-        $row = fn($k) => [$k['name'], $k['location'] ?: '—', $k['floor'] ?: '—', $k['uid'] ?: '—', $k['out'] ? 'Borrowed' : 'Available', $k['borrower'] ?: '—', (string) $k['times'], $k['last_at'] ? $this->fmtDate($k['last_at']) : '—', $action($k)];
+        $row = fn($k) => [$k['name'], $k['location'] ?: '—', $k['floor'] ?: '—', $k['uid'] ?: '—', $k['borrower'] ?: '—', (string) $k['times'], $k['last_at'] ? $this->fmtDate($k['last_at']) : '—', $k['out'] ? 'Borrowed' : 'Available', $action($k)];
         $qrKeys = array_values(array_map(fn($k) => ['name' => $k['name'], 'uid' => $k['uid'], 'place' => trim(($k['location'] ?: '') . ($k['floor'] ? ', ' . $k['floor'] : ''), ', ')], array_filter($keys, fn($k) => $k['registered'])));
         $all = array_values($keys);
         $out = array_values(array_filter($all, fn($k) => $k['out']));
@@ -833,8 +833,8 @@ class SecurityDeptController extends BaseController
     private function fireSafetyData(): array
     {
         $rows = $this->equipmentRows();
-        $cols = ['Type', 'Code', 'Building', 'Floor', 'Status', 'Next Check'];
-        $row = fn($r) => [$r['type'], $r['code'], $r['building'], $r['floor'] ?? '—', $this->shownState($r), $this->fmtDate($r['next'])];
+        $cols = ['Type', 'Code', 'Building', 'Floor', 'Next Check', 'Status'];
+        $row = fn($r) => [$r['type'], $r['code'], $r['building'], $r['floor'] ?? '—', $this->fmtDate($r['next']), $this->shownState($r)];
 
         $attention = array_values(array_filter($rows, fn($r) => $this->needsAttention($r)));
         $due = array_values(array_filter($rows, fn($r) => in_array($r['due'], ['Overdue', 'Due in 7 Days', 'Due Soon'], true)));
@@ -971,8 +971,8 @@ class SecurityDeptController extends BaseController
         $current = $this->latestInspections();
         $history = (new SafetyInspectionModel())->orderBy('inspected_at', 'DESC')->findAll();
 
-        $cols = ['Building', 'Safety Status', 'Inspected By', 'Date', 'Remarks'];
-        $row = fn($i) => [$i['building'], $i['safety_status'] ?? 'Pending inspection', $i['inspected_by'] ?? '—', $this->fmtDate($i['inspected_at']), $i['remarks'] ?? '—'];
+        $cols = ['Building', 'Inspected By', 'Date', 'Remarks', 'Safety Status'];
+        $row = fn($i) => [$i['building'], $i['inspected_by'] ?? '—', $this->fmtDate($i['inspected_at']), $i['remarks'] ?? '—', $i['safety_status'] ?? 'Pending inspection'];
         $by = fn($s) => array_values(array_filter($current, fn($i) => ($i['safety_status'] ?? null) === $s));
         $notDone = array_values(array_filter($current, fn($i) => $i['safety_status'] === null));
 

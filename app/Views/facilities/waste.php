@@ -35,7 +35,7 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
 
 <div class="stat-cards">
   <?php foreach ($cards as $c): $clickable = in_array($c['key'], ['all', 'logged', 'pending', 'overdue'], true); ?>
-    <button type="button" class="stat-card status-pick"<?= $clickable ? ' onclick="pickStat(\'' . $c['key'] . '\')"' : '' ?> data-key="<?= esc($c['key']) ?>">
+    <button type="button" class="stat-card status-pick"<?= $clickable ? ' onclick="pickStat(\'' . $c['key'] . '\')"' : '' ?> data-key="<?= esc($c['key']) ?>" data-card="<?= esc($c['key']) ?>">
       <span class="stat-icon tone-<?= esc($c['tone']) ?>"><i class="bi <?= esc($c['icon']) ?>"></i></span>
       <h3><?= esc($c['label']) ?></h3>
       <div class="value"><?= esc((string) $c['value']) ?></div>
@@ -45,9 +45,12 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
 
 <div class="guard-card" style="padding:14px 18px;margin:16px 0;">
   <div class="fe-toolbar-row" style="margin:0;">
-    <div class="toolbar-search">
-      <input type="text" id="wasteSearch" class="search-box" placeholder="Search building, location, or supervisor…" oninput="applyWasteFilters()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('facilities/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="wasteSearch" class="search-box" placeholder="Search building, location, or supervisor…" oninput="applyWasteFilters()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
       <?php if ($totals['overdue'] > 0): ?>
@@ -66,7 +69,7 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
           <div class="filter-popup-title">Filter</div>
           <div class="filter-row">
             <label for="wasteStatusFilter">Status</label>
-            <select id="wasteStatusFilter" onchange="setWasteStatus(this.value)">
+            <select id="wasteStatusFilter" onchange="applyWasteFilters()">
               <option value="">All stations</option>
               <option value="logged">Logged</option>
               <option value="pending">To do today</option>
@@ -121,15 +124,15 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
   <p style="margin:4px 0 12px;">At the end of the day, weigh the 3 bins of each building, then press <strong>Weigh &amp; Log</strong>.</p>
   <div class="table-wrap">
     <table class="sj-table" id="wasteTodayTable">
-      <thead><tr><th>Building</th><th>Status</th><th>Non-Bio (kg)</th><th>Bio (kg)</th><th>Hazardous (kg)</th><th>Action</th></tr></thead>
+      <thead><tr><th>Building</th><th>Non-Bio (kg)</th><th>Bio (kg)</th><th>Hazardous (kg)</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>
         <?php foreach ($rows as $r): $t = $r['today']; ?>
           <tr class="waste-row" data-status="<?= esc(strtolower($r['status'])) ?>" data-id="<?= (int) $r['id'] ?>">
             <td><strong><?= esc($r['building']) ?></strong></td>
-            <td><?= $statusBadge($r['status']) ?></td>
             <td><?= $t ? $kg($t['nb']) : '—' ?></td>
             <td><?= $t ? $kg($t['b']) : '—' ?></td>
             <td><?= $t ? ($t['h'] >= $limit ? '<strong style="color:#c62828">' . $kg($t['h']) . ' (high)</strong>' : $kg($t['h'])) : '—' ?></td>
+            <td><?= $statusBadge($r['status']) ?></td>
             <td><button type="button" class="btn-maroon-sm" onclick="openWeighModal(<?= (int) $r['id'] ?>)"><?= $t ? 'Edit' : 'Weigh &amp; Log' ?></button></td>
           </tr>
         <?php endforeach; ?>
@@ -365,7 +368,6 @@ function switchWasteTab(key) {
   document.querySelectorAll('#wasteTabs .sub-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
   document.querySelectorAll('.waste-pane').forEach(p => p.style.display = p.id === 'waste-' + key ? '' : 'none');
 }
-let wasteStatus = '';
 function toggleWasteFilter(button) {
   const popup = button.parentElement.querySelector('.filter-popup');
   const open = !popup.classList.contains('visible');
@@ -375,34 +377,32 @@ function toggleWasteFilter(button) {
 document.addEventListener('click', e => {
   if (!e.target.closest('.filter-menu-wrapper')) document.querySelectorAll('.fe-toolbar-row .filter-popup.visible').forEach(p => p.classList.remove('visible'));
 });
-// Status chosen in the filter popup = same as pressing that status box.
-function setWasteStatus(v) {
-  wasteStatus = v;
-  document.querySelectorAll('.stat-card.status-pick').forEach(b => b.classList.toggle('active', !!wasteStatus && b.dataset.key === wasteStatus));
-  applyWasteFilters();
-}
+// The filter popup's Status narrows the counts; clicking a status box only narrows the list.
+let wasteCard = '';
 function sortWasteRows() {
   const mode = document.getElementById('wasteSort').value;
   const body = document.querySelector('#wasteTodayTable tbody');
   const rows = Array.from(body.querySelectorAll('tr.waste-row'));
   const name = r => (r.cells[0].textContent || '').trim().toLowerCase();
-  const haz = r => parseFloat((r.cells[4].textContent || '').replace(/[^0-9.]/g, '')) || 0;
+  const haz = r => parseFloat((r.cells[3].textContent || '').replace(/[^0-9.]/g, '')) || 0;
   rows.sort((a, b) => mode === 'za' ? name(b).localeCompare(name(a)) : mode === 'heavy' ? haz(b) - haz(a) || name(a).localeCompare(name(b)) : name(a).localeCompare(name(b)));
   rows.forEach(r => body.appendChild(r));
 }
 function pickStat(key) {
-  wasteStatus = (key === 'all' || key === wasteStatus) ? '' : key;
-  const sel = document.getElementById('wasteStatusFilter'); if (sel) sel.value = wasteStatus;
-  document.querySelectorAll('.stat-card.status-pick').forEach(b => b.classList.toggle('active', !!wasteStatus && b.dataset.key === wasteStatus));
+  wasteCard = fuPickCard(wasteCard, key, 'all');
   switchWasteTab('today');
   applyWasteFilters();
 }
 function applyWasteFilters() {
   const q = document.getElementById('wasteSearch').value.trim().toLowerCase();
-  document.querySelectorAll('#wasteTodayTable tbody tr.waste-row').forEach(r => {
-    const okS = !wasteStatus || r.dataset.status === wasteStatus;
-    const okQ = !q || r.textContent.toLowerCase().includes(q);
-    r.style.display = okS && okQ ? '' : 'none';
+  const status = document.getElementById('wasteStatusFilter').value;
+  const is = key => row => row.dataset.status === key;
+  fuStatCards({
+    rows: document.querySelectorAll('#wasteTodayTable tbody tr.waste-row'),
+    inScope: row => (!status || row.dataset.status === status) && (!q || row.textContent.toLowerCase().includes(q)),
+    tests: { all: null, logged: is('logged'), pending: is('pending'), overdue: is('overdue') },
+    selected: wasteCard,
+    show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
   });
   document.querySelectorAll('#waste-log tbody tr').forEach(r => { r.style.display = !q || r.textContent.toLowerCase().includes(q) ? '' : 'none'; });
 }

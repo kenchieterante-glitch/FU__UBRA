@@ -49,28 +49,10 @@
     margin-bottom: 20px;
 }
 
-.auth-field-label-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    margin-bottom: 8px;
-}
-
 .auth-field label {
     font-size: 13.5px;
     color: #333;
     font-weight: 500;
-}
-
-.auth-forgot-link {
-    font-size: 13px;
-    color: #800000;
-    text-decoration: none;
-    font-weight: 500;
-}
-
-.auth-forgot-link:hover {
-    text-decoration: underline;
 }
 
 .auth-input-wrap {
@@ -223,10 +205,7 @@
     </div>
 
     <div class="auth-field">
-        <div class="auth-field-label-row">
-            <label for="password">Password</label>
-            <a href="#" class="auth-forgot-link" onclick="event.preventDefault(); alert('Please contact your system administrator to reset your password.');">Forgot password?</a>
-        </div>
+        <label for="password">Password</label>
         <div class="auth-input-wrap has-toggle">
             <i class="bi bi-lock auth-input-icon"></i>
             <input type="password" id="password" name="password" required autocomplete="current-password">

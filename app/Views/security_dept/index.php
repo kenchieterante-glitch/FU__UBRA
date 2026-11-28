@@ -24,7 +24,7 @@ $subtitles = [
 <div class="stat-cards">
   <?php foreach ($status as $s): ?>
     <?php $isOpen = ($active_stat ?? null) === $s['key']; ?>
-    <a class="stat-card stat-card-clickable<?= $isOpen ? ' active' : '' ?>" href="<?= $isOpen ? '?' : '?stat=' . esc($s['key']) ?>">
+    <a class="stat-card stat-card-clickable<?= $isOpen ? ' active' : '' ?>" data-card="<?= esc($s['key']) ?>" href="<?= $isOpen ? '?' : '?stat=' . esc($s['key']) ?>">
       <span class="stat-icon tone-<?= esc($s['tone']) ?>"><i class="bi <?= esc($s['icon']) ?>"></i></span>
       <h3><?= esc($s['label']) ?></h3>
       <div class="value"><?= esc((string) $s['value']) ?></div>
@@ -68,9 +68,12 @@ $zoomSelect = function (string $svgId) use ($buildings) {
 <?php if ($section === 'fire-safety'): ?>
 <div class="fac-pane">
   <div class="fe-toolbar-row">
-    <div class="toolbar-search">
-      <input type="text" id="fsSearch" class="search-box" placeholder="Search code, building, or type…" oninput="applyFsFilters()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('safety/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="fsSearch" class="search-box" placeholder="Search code, building, or type…" oninput="applyFsFilters()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
       <?= $alertBtns('fs', 'Urgent equipment', 'Checks due soon') ?>
@@ -140,7 +143,7 @@ $zoomSelect = function (string $svgId) use ($buildings) {
     </div>
     <div class="gc-title" style="margin-top:18px;"><i class="bi bi-table"></i> Equipment placed on floor plans</div>
     <div class="table-wrap"><table class="sj-table">
-      <thead><tr><th>Type</th><th>Label</th><th>Building</th><th>Floor</th><th>Expires</th><th>Status</th><th>Added by</th></tr></thead>
+      <thead><tr><th>Type</th><th>Label</th><th>Building</th><th>Floor</th><th>Expires</th><th>Added by</th><th>Status</th></tr></thead>
       <tbody id="fpTableBody"></tbody>
     </table></div>
   </div>
@@ -155,7 +158,7 @@ $zoomSelect = function (string $svgId) use ($buildings) {
     <div class="fs-pane" id="fs-pane-<?= $i ?>" style="<?= $i === 0 ? '' : 'display:none' ?>">
       <div class="table-wrap">
         <table class="sj-table" data-bulk-endpoint="<?= base_url('records/bulk') ?>" data-bulk-actions="archive">
-          <thead><tr><th>Code</th><th>Building</th><th>Floor</th><th>Details</th><th>Status</th><th>Next Check</th></tr></thead>
+          <thead><tr><th>Code</th><th>Building</th><th>Floor</th><th>Details</th><th>Next Check</th><th>Status</th></tr></thead>
           <tbody class="fs-body">
             <?php $list = $equipment_by_type[$t] ?? []; if (empty($list)): ?>
               <tr><td colspan="6" class="empty-row">No <?= esc(strtolower($t)) ?> recorded yet.</td></tr>
@@ -168,8 +171,8 @@ $zoomSelect = function (string $svgId) use ($buildings) {
                 <td><?= esc($r['building']) ?></td>
                 <td><?= esc($r['floor'] ?? '—') ?></td>
                 <td><?= esc($r['detail'] ?: '—') ?></td>
-                <?= fac_cell($shown) ?>
                 <td><?= !empty($r['next']) ? date('M d, Y', strtotime($r['next'])) : '—' ?></td>
+                <?= fac_cell($shown) ?>
               </tr>
             <?php endforeach; endif; ?>
           </tbody>
@@ -266,9 +269,12 @@ $zoomSelect = function (string $svgId) use ($buildings) {
 <?php if ($section === 'guard'): ?>
 <div class="fac-pane">
   <div class="fe-toolbar-row">
-    <div class="toolbar-search">
-      <input type="text" id="gSearch" class="search-box" placeholder="Search borrower, key, trip, or guard…" oninput="applyGFilters()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('safety/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="gSearch" class="search-box" placeholder="Search borrower, key, trip, or guard…" oninput="applyGFilters()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
       <?= $alertBtns('g', 'Keys out over 8 hours', 'Trips awaiting dispatch') ?>
@@ -427,9 +433,12 @@ $zoomSelect = function (string $svgId) use ($buildings) {
 <?php if ($section === 'inspection'): ?>
 <div class="fac-pane">
   <div class="fe-toolbar-row">
-    <div class="toolbar-search">
-      <input type="text" id="inSearch" class="search-box" placeholder="Search building, inspector, or remarks…" oninput="applyInFilters()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('safety/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="inSearch" class="search-box" placeholder="Search building, inspector, or remarks…" oninput="applyInFilters()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
       <?= $alertBtns('in', 'Urgent buildings', 'Buildings pending inspection') ?>
@@ -477,15 +486,15 @@ $zoomSelect = function (string $svgId) use ($buildings) {
   <div class="in-pane" id="in-status">
     <div class="table-wrap">
       <table class="sj-table">
-        <thead><tr><th>Building</th><th>Safety Status (<?= esc($inspection_month) ?>)</th><th>Inspected By</th><th>Date</th><th>Remarks</th></tr></thead>
+        <thead><tr><th>Building</th><th>Inspected By</th><th>Date</th><th>Remarks</th><th>Safety Status (<?= esc($inspection_month) ?>)</th></tr></thead>
         <tbody id="inBody">
           <?php foreach ($current as $idx => $i): $st = $i['safety_status'] ?? 'Pending inspection'; ?>
             <tr class="in-row" style="cursor:pointer" onclick="showInspDetail(this.dataset.name)" data-idx="<?= (int) $idx ?>" data-name="<?= esc($i['building']) ?>" data-status="<?= esc($st) ?>" data-last="<?= esc((string) $i['inspected_at']) ?>">
               <td><strong><?= esc($i['building']) ?></strong></td>
-              <?= fac_cell($st) ?>
               <td><?= esc($i['inspected_by'] ?? '—') ?></td>
               <td><?= !empty($i['inspected_at']) ? date('M d, Y', strtotime($i['inspected_at'])) : '—' ?></td>
               <td><?= esc($i['remarks'] ?? '—') ?></td>
+              <?= fac_cell($st) ?>
             </tr>
           <?php endforeach; ?>
         </tbody>
@@ -496,7 +505,7 @@ $zoomSelect = function (string $svgId) use ($buildings) {
   <div class="in-pane" id="in-history" style="display:none">
     <div class="table-wrap">
       <table class="sj-table">
-        <thead><tr><th>Building</th><th>Month</th><th>Safety Status</th><th>Inspected By</th><th>Date</th><th>Remarks</th></tr></thead>
+        <thead><tr><th>Building</th><th>Month</th><th>Inspected By</th><th>Date</th><th>Remarks</th><th>Safety Status</th></tr></thead>
         <tbody>
           <?php if (empty($history)): ?>
             <tr><td colspan="6" class="empty-row">No inspections recorded yet.</td></tr>
@@ -504,10 +513,10 @@ $zoomSelect = function (string $svgId) use ($buildings) {
             <tr>
               <td><strong><?= esc($h['building']) ?></strong></td>
               <td><?= date('F Y', strtotime($h['inspection_month'] . '-01')) ?></td>
-              <?= fac_cell($h['safety_status']) ?>
               <td><?= esc($h['inspected_by']) ?></td>
               <td><?= date('M d, Y', strtotime($h['inspected_at'])) ?></td>
               <td><?= esc($h['remarks'] ?? '—') ?></td>
+              <?= fac_cell($h['safety_status']) ?>
             </tr>
           <?php endforeach; endif; ?>
         </tbody>
@@ -559,6 +568,9 @@ $zoomSelect = function (string $svgId) use ($buildings) {
 
 <script src="<?= base_url('Assets/js/campus-map.js') ?>?v=<?= @filemtime(FCPATH . 'Assets/js/campus-map.js') ?>"></script>
 <script>
+<?php helper('facilities'); ?>
+const cardData = <?= fac_card_data($stat_detail ?? []) ?>;
+
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
@@ -762,7 +774,7 @@ function fpSync() {
   const cls = { 'Working': 'tt-badge zb-done', 'Needs Repair': 'tt-badge zb-overdue badge-blink', 'Missing': 'tt-badge zb-overdue badge-blink', 'Expired': 'tt-badge zb-overdue badge-blink', 'Due Soon': 'tt-badge zb-needs' };
   document.getElementById('fpTableBody').innerHTML = fpMarkers.length ? fpMarkers.slice().sort((a, b) => b.id - a.id).map(m => {
     const p = fpPlanOf(m.plan);
-    return '<tr style="cursor:pointer" onclick="fpGoto(' + m.id + ')"><td><strong>' + esc(m.type) + '</strong></td><td>' + esc(m.label || '—') + '</td><td>' + esc(p.building) + '</td><td>' + esc(p.floor) + '</td><td>' + fpFmtDate(m.exp) + '</td><td><span class="' + (cls[fpState(m)] || 'tt-badge') + '">' + esc(fpState(m)) + '</span></td><td>' + esc(m.by || '—') + '</td></tr>';
+    return '<tr style="cursor:pointer" onclick="fpGoto(' + m.id + ')"><td><strong>' + esc(m.type) + '</strong></td><td>' + esc(m.label || '—') + '</td><td>' + esc(p.building) + '</td><td>' + esc(p.floor) + '</td><td>' + fpFmtDate(m.exp) + '</td><td>' + esc(m.by || '—') + '</td><td><span class="' + (cls[fpState(m)] || 'tt-badge') + '">' + esc(fpState(m)) + '</span></td></tr>';
   }).join('') : '<tr><td colspan="7" class="empty-row">Nothing placed on the floor plans yet.</td></tr>';
 }
 function fpGoto(id) {
@@ -881,6 +893,7 @@ function applyFsFilters() {
     const okS = !st || r.dataset.status === st || r.dataset.due === st || r.dataset.shown === st;
     r.style.display = okQ && okS ? '' : 'none';
   });
+  fuLinkedCards(cardData, { q, fields: [{ value: st, column: /status|check|due/i }] });
 }
 function sortFsRows() {
   const mode = document.getElementById('fsSort').value;
@@ -939,6 +952,7 @@ function applyGFilters() {
     const okS = !st || !r.dataset.status || r.dataset.status === st;
     r.style.display = okQ && okS ? '' : 'none';
   });
+  fuLinkedCards(cardData, { q, fields: [{ value: st, column: /^status$/i }] });
 }
 function sortGRows() {
   const mode = document.getElementById('gSort').value;
@@ -980,6 +994,7 @@ function applyInFilters() {
   document.querySelectorAll('#inBody .in-row').forEach(r => {
     r.style.display = (!q || r.textContent.toLowerCase().includes(q)) && (!st || r.dataset.status === st) ? '' : 'none';
   });
+  fuLinkedCards(cardData, { q, fields: [{ value: st, column: /status/i }] });
 }
 function sortInRows() {
   const mode = document.getElementById('inSort').value;

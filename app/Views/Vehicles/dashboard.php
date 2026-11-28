@@ -34,6 +34,15 @@ $cards = $cards ?? [];
 </div>
 </div>
 
+<?php /* Holds the section icon only while no open list has a search bar for it to sit in */ ?>
+<div class="table-card" id="vehicleSectionHolder" style="margin-top:16px;">
+  <div class="table-toolbar">
+    <div class="toolbar-left">
+      <?= view('Vehicles/_section_menu', ['title' => $title ?? null]) ?>
+    </div>
+  </div>
+</div>
+
 <div class="status-tables" style="margin-top:16px;">
   <?php foreach ($cards as $c): ?>
     <div class="status-table guard-card" id="st-<?= esc($c['key']) ?>" style="display:none;">
@@ -89,8 +98,14 @@ function pickDash(key) {
   document.querySelectorAll('.status-table').forEach(t => t.style.display = 'none');
   document.querySelectorAll('.status-pick').forEach(b => b.classList.toggle('active', !wasOpen && b.dataset.key === key));
   if (!wasOpen) panel.style.display = '';
+  fuPlaceSectionIcon('vehicleSectionHolder');
 }
 </script>
 <script src="<?= base_url('Assets/js/table-tools.js') ?>?v=<?= @filemtime(FCPATH . 'Assets/js/table-tools.js') ?>"></script>
-<script>document.querySelectorAll('.status-table').forEach(attachTableTools);</script>
+<script>
+document.querySelectorAll('.status-table').forEach(attachTableTools);
+// Open the first list straight away, as the Facilities overview does.
+const firstCard = document.querySelector('.status-pick');
+if (firstCard) pickDash(firstCard.dataset.key);
+</script>
 <?= $this->endSection() ?>

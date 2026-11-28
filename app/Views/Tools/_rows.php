@@ -14,7 +14,6 @@
       <td><?= esc($t['location']) ?></td>
       <td><?= esc($t['custodian_name'] ?? 'Unassigned') ?></td>
       <td><span class="status-badge status-<?= strtolower($t['condition_status']) ?>"><?= esc($t['condition_status']) ?></span></td>
-      <td><span class="status-badge status-<?= strtolower($t['availability']) ?>"><?= esc($t['availability']) ?></span></td>
       <td><?= (($t['availability'] ?? '') === 'Borrowed') ? esc($t['borrower_name'] ?? 'Not on record') : '—' ?></td>
       <?php if ($isConsumablePage): ?>
         <?php
@@ -27,6 +26,7 @@
           <span class="inv-badge stock-only <?= $stockBadge[0] ?>"><?= $stockBadge[1] ?></span>
         </td>
       <?php endif; ?>
+      <td><span class="status-badge status-<?= strtolower($t['availability']) ?>"><?= esc($t['availability']) ?></span></td>
       <td>
         <div class="action-buttons">
           <button type="button" class="icon-btn" onclick="openToolDetail(<?= (int) $t['id'] ?>)" title="View Details" aria-label="View details for <?= esc($t['asset_name']) ?>"><i class="bi bi-eye-fill"></i></button>

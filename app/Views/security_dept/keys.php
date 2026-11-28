@@ -23,7 +23,7 @@ $qr_keys_json = $qr_keys_json ?? '[]'; helper('facilities'); ?>
 
 <div class="stat-cards">
   <?php foreach ($status as $s): ?>
-    <button type="button" class="stat-card status-pick" data-key="<?= esc($s['key']) ?>" onclick="pickKeyBox('<?= esc($s['key'], 'js') ?>')">
+    <button type="button" class="stat-card status-pick" data-key="<?= esc($s['key']) ?>" data-card="<?= esc($s['key']) ?>" onclick="pickKeyBox('<?= esc($s['key'], 'js') ?>')">
       <span class="stat-icon tone-<?= esc($s['tone']) ?>"><i class="bi <?= esc($s['icon']) ?>"></i></span>
       <h3><?= esc($s['label']) ?></h3>
       <div class="value"><?= esc((string) $s['value']) ?></div>
@@ -49,6 +49,15 @@ $qr_keys_json = $qr_keys_json ?? '[]'; helper('facilities'); ?>
       </div>
     </div>
   <?php endforeach; ?>
+</div>
+
+<?php /* Holds the section icon only while the key list has no search bar */ ?>
+<div class="table-card" id="sectionHolder" style="margin-bottom:16px;">
+  <div class="table-toolbar">
+    <div class="toolbar-left">
+      <?= view('safety/_section_menu', ['title' => $title ?? null]) ?>
+    </div>
+  </div>
 </div>
 
 <div class="at-pane">
@@ -309,5 +318,8 @@ function pickKeyBox(key) {
 <script>
 document.querySelectorAll('.status-table').forEach(attachTableTools);
 document.querySelectorAll('.at-pane').forEach(attachTableTools);
+fuFollowSectionIcon('sectionHolder', '.at-pane .tt-toolbar .toolbar-search');
+<?php helper('facilities'); ?>
+fuFollowTableTools(<?= fac_card_data(array_map(fn($d) => $d + ['columns' => $columns ?? []], $details ?? [])) ?>);
 </script>
 <?= $this->endSection() ?>

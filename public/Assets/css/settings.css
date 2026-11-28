@@ -1293,3 +1293,10 @@ input:checked+.slider::before {
 .stg-nav-ico { width: 28px; height: 28px; font-size: 13px; }
 .stg-nav-label { padding-bottom: 2px; }
 .stg-wrapper .stg-nav-btn.active::before { left: -12px; }
+
+/* FU MIS lookup note under the Add User employee ID field */
+.mis-lookup-hint { display: block; margin-top: 4px; font-size: 12px; color: #6b7280; min-height: 1em; }
+.mis-lookup-hint.is-ok { color: #15803d; }
+.mis-lookup-hint.is-error { color: #b91c1c; }
+
+.opt { font-weight: 400; color: #6b7280; font-size: 12px; }

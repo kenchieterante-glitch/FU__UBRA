@@ -42,22 +42,22 @@ $draft_count = $draft_count ?? 0;
 
     <!-- ── SUMMARY CARDS ────────────────────────────────────────── -->
     <div class="stat-cards" id="notifStatCards">
-        <div class="stat-card unread stat-card-clickable" onclick="filterNotifByStat('unread')" role="button" tabindex="0">
+        <div class="stat-card unread stat-card-clickable" data-card="unread" onclick="filterNotifByStat('unread')" role="button" tabindex="0">
             <span class="stat-icon tone-red"><i class="bi bi-bell-fill"></i></span>
             <h3>Unread Notifications</h3>
             <div class="value"><?= $unread_count ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" onclick="filterNotifByStat('today')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-card="today" onclick="filterNotifByStat('today')" role="button" tabindex="0">
             <span class="stat-icon tone-gold"><i class="bi bi-calendar-day"></i></span>
             <h3>Today's Alerts</h3>
             <div class="value"><?= $today_count ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" onclick="filterNotifByStat('upcoming')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-card="upcoming" onclick="filterNotifByStat('upcoming')" role="button" tabindex="0">
             <span class="stat-icon tone-neutral"><i class="bi bi-hourglass-split"></i></span>
             <h3>Upcoming Schedules</h3>
             <div class="value"><?= $upcoming_count ?></div>
         </div>
-        <div class="stat-card draft stat-card-clickable" onclick="filterNotifByStat('draft')" role="button" tabindex="0">
+        <div class="stat-card draft stat-card-clickable" data-card="draft" onclick="filterNotifByStat('draft')" role="button" tabindex="0">
             <span class="stat-icon tone-maroon"><i class="bi bi-pencil-fill"></i></span>
             <h3>Draft Messages</h3>
             <div class="value"><?= $draft_count ?></div>
@@ -452,8 +452,7 @@ document.querySelectorAll('#notifTable tbody .notif-row.row-clickable').forEach(
 });
 
 // ── Filter table ───────────────────────────────────────────────
-let statTodayOnly = false;
-let statDraftOnly = false;
+let notifCard = ''; // the summary card clicked, if any
 
 function setNotifQuick(q) {
     const read = document.getElementById('readFilter'), pri = document.getElementById('priFilter');
@@ -466,7 +465,7 @@ function setNotifQuick(q) {
 function syncNotifQuick() {
     const read = document.getElementById('readFilter'), pri = document.getElementById('priFilter'), cat = document.getElementById('catFilter'), q = document.getElementById('searchInput');
     let which = null;
-    if (!(cat && cat.value) && !(q && q.value.trim()) && !statTodayOnly && !statDraftOnly) {
+    if (!(cat && cat.value) && !(q && q.value.trim()) && !notifCard) {
         if (!read.value && !pri.value) which = 'all';
         else if (read.value === 'unread' && !pri.value) which = 'unread';
         else if (pri.value === 'CRITICAL' && !read.value) which = 'critical';
@@ -481,39 +480,38 @@ function filterTable() {
     const read = document.getElementById('readFilter').value;
     const term = document.getElementById('searchInput').value.toLowerCase();
 
-    document.querySelectorAll('#notifTable tbody .notif-row').forEach(row => {
-        const matchStatus = statDraftOnly
-            ? row.dataset.status === 'draft'
-            : row.dataset.status !== 'draft';
-        const matchCat   = !cat  || (cat.startsWith('group:') ? row.dataset.group === cat.slice(6) : row.dataset.cat.includes(cat));
-        const matchPri   = !pri  || row.dataset.pri === pri;
-        const matchRead  = !read || row.dataset.read === read;
-        const matchToday = !statTodayOnly || row.dataset.today === '1';
-        const matchTerm  = !term || row.dataset.search.includes(term);
-        row.classList.toggle('filtered-out', !(matchStatus && matchCat && matchPri && matchRead && matchToday && matchTerm));
+    const rows = Array.from(document.querySelectorAll('#notifTable tbody .notif-row'));
+    const matchesPlace = row => (!cat || (cat.startsWith('group:') ? row.dataset.group === cat.slice(6) : row.dataset.cat.includes(cat)))
+        && (!term || row.dataset.search.includes(term));
+    const live = row => row.dataset.status !== 'draft';
+
+    fuStatCards({
+        rows,
+        inScope: row => matchesPlace(row) && (!pri || row.dataset.pri === pri) && (!read || row.dataset.read === read),
+        tests: {
+            unread: row => live(row) && row.dataset.read === 'unread',
+            today: row => live(row) && row.dataset.today === '1',
+            upcoming: row => live(row) && row.dataset.pri === 'ROUTINE',
+            draft: row => !live(row),
+        },
+        selected: notifCard,
+        // Drafts stay out of the log unless the Draft Messages card is picked.
+        show: (row, visible) => row.classList.toggle('filtered-out', !(visible && (notifCard === 'draft' || live(row)))),
     });
+
+    // The All / Unread / Critical tabs follow the search and category too.
+    const tabRows = rows.filter(row => live(row) && matchesPlace(row));
+    const tabCounts = { all: tabRows.length, unread: tabRows.filter(r => r.dataset.read === 'unread').length, critical: tabRows.filter(r => r.dataset.pri === 'CRITICAL').length };
+    document.querySelectorAll('#notifQuickTabs .nq-tab').forEach(b => { b.querySelector('span').textContent = tabCounts[b.dataset.q]; });
 
     currentPage = 1;
     applyPagination();
 }
 
 // ── Summary cards → filter shortcuts ─────────────────────────────
-// Same as Vehicle Management / Equipment Management: the cards stay right
-// where they are, the table just filters in place, no hiding the cards
-// and no "Back to Overview" bar.
+// Clicking a card narrows the log to that card; the search box and filters stay applied.
 function filterNotifByStat(kind) {
-    document.getElementById('searchInput').value = '';
-    document.getElementById('catFilter').value = '';
-    document.getElementById('priFilter').value = '';
-    document.getElementById('readFilter').value = '';
-    statTodayOnly = false;
-    statDraftOnly = false;
-
-    if (kind === 'unread')   document.getElementById('readFilter').value = 'unread';
-    if (kind === 'upcoming') document.getElementById('priFilter').value = 'ROUTINE';
-    if (kind === 'today')    statTodayOnly = true;
-    if (kind === 'draft')    statDraftOnly = true;
-
+    notifCard = fuPickCard(notifCard, kind, '');
     filterTable();
     speakStatSummary(kind);
 }
@@ -706,11 +704,11 @@ document.querySelectorAll('.notif-row.row-unread').forEach(row => {
 });
 
 function decrementUnread() {
-    const card = document.querySelector('.stat-card.unread .value');
-    if (card) {
-        const n = Math.max(0, parseInt(card.textContent) - 1);
-        card.textContent = n;
-    }
+    // Recount the cards and tabs; the list itself is left on the same page.
+    const page = currentPage;
+    filterTable();
+    currentPage = page;
+    applyPagination();
 
     // Keep the topbar bell badge (shared across every page, not just this
     // one) in sync live — no full page reload needed to see it drop.
@@ -785,9 +783,7 @@ async function deleteDraftMsg(id, btn) {
             if (!res.success) throw new Error(res.message || 'Could not delete that draft.');
             const row = btn.closest('tr');
             row.remove();
-            const card = document.querySelector('.stat-card.draft .value');
-            if (card) card.textContent = Math.max(0, parseInt(card.textContent) - 1);
-            applyPagination();
+            filterTable();
         })
         .catch(err => {
             btn.disabled = false;

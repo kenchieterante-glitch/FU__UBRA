@@ -80,7 +80,7 @@ class RecordsController extends BaseController
             $archivedCount += count($built['archivedTools']) + count($built['archivedVehicles']) + count($built['archivedPersonnel']);
 
             $stats = [
-                'total_records'     => count($borrowRecords) + count($reportRecords),
+                'total_records'     => count($activities), // everything the list shows, so the card can follow the filters
                 'archived_records'  => $archivedCount,
                 'reports_generated' => count($reportRecords),
                 'reports_pending'   => count(array_filter($activities, fn($a) => $a['kind'] === 'Report' && $a['status'] === 'Pending')),

@@ -207,58 +207,13 @@ class Dashboard extends BaseController
             'time' => date('H:i', strtotime($a['ts'])),
             'tag'  => $a['tag'],
             'text' => $a['text'],
-        ], array_slice($activityFeed, 0, 7));
+        ], array_slice($activityFeed, 0, 20)); // the panel shows as many as fit
 
         // ── Travel History: same TravelModel/travel_requests data used by the
         // Driver's Trip Ticket page and the Guard page, so all three
         // always agree on trip status. ──
         $recentTrips = $travelModel->getAllWithDetails();
         usort($recentTrips, fn($a, $b) => strcmp($b['last_activity_at'], $a['last_activity_at']));
-        $travelHistory = array_map(fn($t) => [
-            'trip_id'       => $t['trip_id'],
-            'destination'   => $t['destination'],
-            'requester'     => $t['requester_name'] ?? 'Unknown',
-            'date'          => date('M j, Y', strtotime($t['travel_date'])),
-            'driver'        => $t['driver_name'] ?? 'Unassigned',
-            'vehicle'       => $t['vehicle_name'] ? "{$t['vehicle_name']} ({$t['plate_no']})" : 'Unassigned',
-            'tire_pressure' => $t['tire_pressure_psi'] !== null ? $t['tire_pressure_psi'] . ' PSI' : '—',
-            'status'        => $t['status'],
-        ], array_slice($recentTrips, 0, 6));
-
-        $alerts = [
-            [
-                'icon' => 'bi-exclamation-circle-fill',
-                'tone' => 'urgent',
-                'title' => "{$overdueFe} overdue maintenance tasks",
-                'subtitle' => 'Fire extinguisher inspections past due',
-                'time' => 'Today',
-                'url' => 'safety',
-            ],
-            [
-                'icon' => 'bi-hourglass-split',
-                'tone' => 'pending',
-                'title' => "{$borrowedTools} tools currently borrowed",
-                'subtitle' => 'Tracked in Equipment Management',
-                'time' => 'Today',
-                'url' => 'tools',
-            ],
-            [
-                'icon' => 'bi-exclamation-circle-fill',
-                'tone' => 'urgent',
-                'title' => "{$wastePending} waste stations not weighed today",
-                'subtitle' => $wasteMissed > 0 ? "Waste Watch — {$wasteMissed} missed" : 'Waste Watch',
-                'time' => 'Today',
-                'url' => 'facilities/waste',
-            ],
-            [
-                'icon' => 'bi-hourglass-split',
-                'tone' => 'pending',
-                'title' => "{$openWorkOrders} safety work orders open",
-                'subtitle' => 'Safety and Security',
-                'time' => 'This week',
-                'url' => 'safety',
-            ],
-        ];
 
         // Department sections: one card per sidebar group, with its sub-pages and a live count where there is one.
         $month = date('Y-m');
@@ -270,50 +225,44 @@ class Dashboard extends BaseController
         $tripsOpen = $travelModel->whereIn('status', ['Pending', 'Reviewed', 'Approved', 'In Transit'])->countAllResults();
         $scansToday  = (new KeyBorrowLogModel())->where('scan_in >=', $today . ' 00:00:00')->countAllResults();
         $inspThisMo  = (new \App\Models\SafetyInspectionModel())->where('inspection_month', $month)->countAllResults();
-        $pers        = new \App\Models\PersonnelModel();
-        $maintTradeCounts = [];
-        foreach ((new \App\Models\PersonnelModel())->getByCategory('maintenance') as $mp) {
-            $k = \App\Libraries\PersonnelScope::maintenanceTradeOf($mp['position'] ?? null);
-            $maintTradeCounts[$k] = ($maintTradeCounts[$k] ?? 0) + 1;
-        }
-        $maintTradeCount = fn(string $slug) => $maintTradeCounts[$slug] ?? 0;
-        $pCount      = fn() => $pers->where('is_archived', 0)->where('status !=', 'Inactive')->countAllResults();
-        $toolCount = fn(string $cat) => (new ToolsModel())->where('category', $cat)->where('is_archived', 0)->countAllResults() . ' items';
-        // Three main categories (same grouping as the Reports Hub); each link carries its type as 'group'.
+        $activePersonnel = (new \App\Models\PersonnelModel())->where('is_archived', 0)->where('status !=', 'Inactive')->countAllResults();
+        $tripCount = static fn(array $statuses) => count(array_filter($recentTrips, static fn($t) => in_array($t['status'], $statuses, true)));
+        $figure = static fn(string $key, $value, string $label, string $url) => compact('key', 'value', 'label', 'url');
+
+        // Summary tiles: a few headline figures each; the full lists are on the pages they link to.
         $deptSections = [
-            ['title' => 'Facilities Monitoring', 'icon' => 'bi-building-gear', 'url' => 'facilities/status', 'links' => [
-                ['group' => 'Repairs & Aircon', 'label' => 'Aircon Care', 'url' => 'facilities/aircon', 'icon' => 'bi-snow2', 'count' => $facAir . ' due'],
-                ['group' => 'Repairs & Aircon', 'label' => 'Building Check', 'url' => 'facilities/buildings', 'icon' => 'bi-building-check', 'count' => $facCheck . ' urgent'],
-                ['group' => 'Waste Watch', 'label' => 'Waste Watch', 'url' => 'facilities/waste', 'icon' => 'bi-recycle', 'count' => $wastePending . ' to weigh today'],
-                ['group' => 'Sports', 'label' => 'Sports Equipment', 'url' => 'tools/sports-equipment', 'icon' => 'bi-trophy-fill', 'count' => $toolCount('Sports Equipment')],
-                ['group' => 'Personnel', 'label' => 'All Personnel', 'url' => 'personnel', 'icon' => 'bi-people-fill', 'count' => $pCount() . ' active'],
-                ['group' => 'Personnel', 'label' => 'Drivers', 'url' => 'personnel/drivers', 'icon' => 'bi-person-vcard-fill', 'count' => ''],
-                ['group' => 'Personnel', 'label' => 'Janitors', 'url' => 'personnel/janitors', 'icon' => 'bi-brush', 'count' => ''],
-                ['group' => 'Personnel', 'label' => 'Carpentries Shop', 'url' => 'personnel/carpentries', 'icon' => 'bi-hammer', 'count' => ''],
-                ['group' => 'Personnel', 'label' => 'Maintenance', 'url' => 'personnel/maintenance', 'icon' => 'bi-wrench', 'count' => ''],
-                ...array_map(static fn($slug, $t) => ['group' => 'Personnel', 'label' => 'Maintenance · ' . $t[0], 'url' => 'personnel/maintenance/' . $slug, 'icon' => 'bi-wrench-adjustable', 'count' => $maintTradeCount($slug) . ' staff'], array_keys(\App\Libraries\PersonnelScope::MAINTENANCE_TRADES), \App\Libraries\PersonnelScope::MAINTENANCE_TRADES),
-                ['group' => 'Personnel', 'label' => 'Construction Workers', 'url' => 'personnel/construction-workers', 'icon' => 'bi-cone-striped', 'count' => ''],
+            ['title' => 'Facilities Monitoring', 'icon' => 'bi-building-gear', 'url' => 'facilities/status', 'figures' => [
+                $figure('aircon_due', $facAir, 'Aircon units due', 'facilities/aircon'),
+                $figure('waste_todo', $wastePending, 'Waste stations to weigh', 'facilities/waste'),
+                $figure('building_urgent', $facCheck, 'Urgent building checks', 'facilities/buildings'),
+                $figure('personnel', $activePersonnel, 'Active personnel', 'personnel'),
             ]],
-            ['title' => 'Equipment Management', 'icon' => 'bi-tools', 'url' => 'tools', 'links' => [
-                ['group' => 'Tools', 'label' => 'All Equipment', 'url' => 'tools', 'icon' => 'bi-boxes', 'count' => $borrowedTools . ' borrowed'],
-                ['group' => 'Tools', 'label' => 'Supplies & Materials', 'url' => 'tools/consumable', 'icon' => 'bi-box-seam-fill', 'count' => $toolCount('Consumable')],
-                ['group' => 'Tools', 'label' => 'Borrowing', 'url' => 'tools/borrowing', 'icon' => 'bi-hand-index-thumb-fill', 'count' => $dueBackToday . ' due today'],
-                ['group' => 'Power Tools', 'label' => 'Power Tools', 'url' => 'tools/power-tools', 'icon' => 'bi-lightning-fill', 'count' => $toolCount('Power Tools')],
-                ['group' => 'Vehicle', 'label' => 'Vehicle List', 'url' => 'vehicles', 'icon' => 'bi-truck', 'count' => $fleetStats['total'] . ' vehicles'],
-                ['group' => 'Vehicle', 'label' => 'GPS Tracker', 'url' => 'gps', 'icon' => 'bi-geo-alt-fill', 'count' => $gpsOnline . ' online'],
-                ['group' => 'Vehicle', 'label' => 'Trip Ticket', 'url' => 'travel', 'icon' => 'bi-ticket-perforated', 'count' => $tripsOpen . ' open'],
+            ['title' => 'Equipment Management', 'icon' => 'bi-tools', 'url' => 'tools', 'figures' => [
+                $figure('borrowed', $borrowedTools, 'Tools borrowed', 'tools?filter=borrowed'),
+                $figure('due_today', $dueBackToday, 'Due back today', 'tools/borrowing'),
+                $figure('gps_online', $gpsOnline . '/' . $fleetStats['total'], 'Vehicles with GPS online', 'gps'),
+                $figure('trips_open', $tripsOpen, 'Open trip tickets', 'travel'),
             ]],
-            ['title' => 'Safety and Security', 'icon' => 'bi-shield-fill-check', 'url' => 'safety', 'links' => [
-                ['group' => 'Fire Safety', 'label' => 'Fire Safety', 'url' => 'safety', 'icon' => 'bi-fire', 'count' => $overdueFe . ' overdue'],
-                ['group' => 'Fire Safety', 'label' => 'Building Information', 'url' => 'security-dept/buildings', 'icon' => 'bi-buildings', 'count' => count(\App\Models\FireExtinguisherModel::BUILDINGS) . ' buildings'],
-                ['group' => 'Fire Safety', 'label' => 'Safety Inspection', 'url' => 'security-dept/inspection', 'icon' => 'bi-clipboard2-check', 'count' => $inspThisMo . ' this month'],
-                ['group' => 'Security', 'label' => 'Guard Monitoring', 'url' => 'safety/guard-dashboard', 'icon' => 'bi-shield-check', 'count' => $keysOut . ' out · ' . $scansToday . ' scans today'],
-                ['group' => 'Security', 'label' => 'List of Keys', 'url' => 'security-dept/keys', 'icon' => 'bi-list-ul', 'count' => $keysOut . ' out'],
+            ['title' => 'Safety and Security', 'icon' => 'bi-shield-fill-check', 'url' => 'safety', 'figures' => [
+                $figure('fire_overdue', $overdueFe, 'Fire checks overdue', 'safety'),
+                $figure('inspections', $inspThisMo, 'Inspections this month', 'security-dept/inspection'),
+                $figure('keys_out', $keysOut, 'Keys out', 'security-dept/keys'),
+                $figure('key_scans', $scansToday, 'Key scans today', 'safety/guard-dashboard'),
             ]],
         ];
+        $tripSummary = [
+            $figure('trip_waiting', $tripCount(['Submitted', 'Reviewed', 'Pending']), 'Waiting for approval', 'travel'),
+            $figure('trip_approved', $tripCount(['Approved']), 'Approved', 'travel'),
+            $figure('trip_transit', $tripCount(['In Transit']), 'In transit', 'travel'),
+            $figure('trip_done', $tripCount(['Completed']), 'Completed', 'travel'),
+        ];
+        // Every figure by key, so the 20-second refresh can update the numbers in place.
+        $figures = array_column(array_merge($tripSummary, ...array_column($deptSections, 'figures')), 'value', 'key');
 
         $data = [
             'dept_sections' => $deptSections,
+            'trip_summary'  => $tripSummary,
+            'figures_json'  => $this->jsonForScript($figures),
             'title' => 'UBRA Monitoring Dashboard',
             'pageCss' => 'dashboard.css',
             'showTopbar' => true,
@@ -331,7 +280,7 @@ class Dashboard extends BaseController
                     'expand' => 'pending',
                 ],
                 [
-                    'label' => 'Active Borrowings',
+                    'label' => 'Unreturned Items',
                     'value' => (string) $activeBorrowings,
                     'meta' => "{$dueBackToday} due back today",
                     'sub' => 'Tracked across campus',
@@ -410,11 +359,8 @@ class Dashboard extends BaseController
                 'title'    => $m['building'],
                 'subtitle' => $m['floor'] . ' — no fire extinguisher recorded yet',
             ], $floorCoverage['missing'])),
-            'alerts_json' => $this->jsonForScript(array_map(fn($a) => array_merge($a, ['url' => site_url($a['url'])]), $alerts)),
             'activity' => $activity,
             'activity_json' => $this->jsonForScript($activity),
-            'travel_history' => $travelHistory,
-            'travel_history_json' => $this->jsonForScript($travelHistory),
         ];
 
         return $data;

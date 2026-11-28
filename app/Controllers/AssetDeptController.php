@@ -277,10 +277,10 @@ class AssetDeptController extends BaseController
             return $this->raw($h);
         };
 
-        $openCols = ['WO No.', 'Item', 'Problem', 'Priority', 'Status', 'Requested By', 'Opened', 'Action'];
-        $openRow = fn($w) => [$w['wo_number'], $subject($w), $w['issue'], $w['priority'], $w['status'], $w['requested_by'], $stamp($w['created_at']), $actions($w)];
-        $plainCols = ['WO No.', 'Type', 'Item', 'Problem', 'Priority', 'Status', 'Requested By', 'Opened', 'Closed'];
-        $plainRow = fn($w) => [$w['wo_number'], $w['wo_type'], $subject($w), $w['issue'], $w['priority'], $w['status'], $w['requested_by'], $stamp($w['created_at']), $stamp($w['completed_at'] ?: ($w['status'] === 'Cancelled' ? $w['updated_at'] : null))];
+        $openCols = ['WO No.', 'Item', 'Problem', 'Priority', 'Requested By', 'Opened', 'Status', 'Action'];
+        $openRow = fn($w) => [$w['wo_number'], $subject($w), $w['issue'], $w['priority'], $w['requested_by'], $stamp($w['created_at']), $w['status'], $actions($w)];
+        $plainCols = ['WO No.', 'Type', 'Item', 'Problem', 'Priority', 'Requested By', 'Opened', 'Closed', 'Status'];
+        $plainRow = fn($w) => [$w['wo_number'], $w['wo_type'], $subject($w), $w['issue'], $w['priority'], $w['requested_by'], $stamp($w['created_at']), $stamp($w['completed_at'] ?: ($w['status'] === 'Cancelled' ? $w['updated_at'] : null)), $w['status']];
 
         $open = array_values(array_filter($wos, fn($w) => in_array($w['status'], ['Pending', 'In Progress'], true)));
         $vehOpen = array_values(array_filter($open, fn($w) => $w['wo_type'] === 'Vehicle Repair'));
@@ -293,13 +293,13 @@ class AssetDeptController extends BaseController
 
         $byNo = [];
         foreach ($wos as $w) $byNo[$w['id']] = $w;
-        $logCols = ['WO No.', 'Type', 'Item', 'Status', 'Changed By', 'When', 'Notes'];
+        $logCols = ['WO No.', 'Type', 'Item', 'Changed By', 'When', 'Notes', 'Status'];
         $logRows = [];
         $db = \Config\Database::connect();
         foreach ($db->table('motorpool_wo_history')->orderBy('changed_at', 'DESC')->orderBy('id', 'DESC')->get()->getResultArray() as $h) {
             $w = $byNo[$h['work_order_id']] ?? null;
             if (!$w) continue;
-            $logRows[] = [$w['wo_number'], $w['wo_type'], $subject($w), $h['status'], $h['changed_by'], $stamp($h['changed_at']), $h['notes'] ?: '—'];
+            $logRows[] = [$w['wo_number'], $w['wo_type'], $subject($w), $h['changed_by'], $stamp($h['changed_at']), $h['notes'] ?: '—', $h['status']];
         }
 
         $alerts = [];
@@ -342,10 +342,10 @@ class AssetDeptController extends BaseController
         $trips = array_values(array_filter((new TravelModel())->getAllWithDetails(), fn($t) => true));
         $today = date('Y-m-d');
         $sched = fn($t) => $this->fmtDate($t['travel_date']) . ' · ' . date('g:i A', strtotime($t['departure_time'])) . ' – ' . date('g:i A', strtotime($t['return_time']));
-        $cols = ['Trip No.', 'Driver', 'Vehicle', 'Destination', 'Schedule', 'Status', 'Requested By'];
+        $cols = ['Trip No.', 'Driver', 'Vehicle', 'Destination', 'Schedule', 'Requested By', 'Status'];
         $row = fn($t) => [
             $t['trip_id'], $t['driver_name'] ?: 'Unassigned', $t['vehicle_name'] ? $t['vehicle_name'] . ' (' . $t['plate_no'] . ')' : 'Unassigned',
-            $t['destination'], $sched($t), $t['status'], $t['requester_name'] ?: '—',
+            $t['destination'], $sched($t), $t['requester_name'] ?: '—', $t['status'],
         ];
 
         $active = fn($t) => !in_array($t['status'], ['Rejected', 'Cancelled'], true);

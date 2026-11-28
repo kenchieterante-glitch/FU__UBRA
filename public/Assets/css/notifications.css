@@ -502,43 +502,6 @@ td .pri-critical {
     color: var(--text-muted);
 }
 
-.pagination {
-    display: flex;
-    gap: .35rem;
-}
-
-.pg-btn {
-    padding: .25rem .6rem;
-    border-radius: 6px;
-    border: 1.5px solid var(--border);
-    background: var(--surface);
-    color: var(--text-muted);
-    font-size: .75rem;
-    cursor: pointer;
-    transition: all .15s;
-}
-
-.pg-btn.active {
-    background: var(--maroon);
-    color: #fff;
-    border-color: var(--maroon);
-}
-
-.pg-btn:hover:not(.active) {
-    border-color: var(--maroon);
-    color: var(--maroon);
-}
-
-.pg-btn:disabled {
-    opacity: .4;
-    cursor: not-allowed;
-}
-
-.pg-ellipsis {
-    color: var(--text-muted);
-    padding: 0 .2rem;
-}
-
 /* ── Right Sidebar ───────────────────────────────────────────── */
 .notif-sidebar {
     display: flex;

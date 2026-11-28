@@ -39,7 +39,7 @@ $first = $tabs[0]['key'];
 <div class="stat-cards">
   <?php foreach ($status as $s): ?>
     <?php $isOpen = ($active_stat ?? null) === $s['key']; ?>
-    <a class="stat-card stat-card-clickable<?= $isOpen ? ' active' : '' ?>" href="<?= $isOpen ? '?' : '?stat=' . esc($s['key']) ?>">
+    <a class="stat-card stat-card-clickable<?= $isOpen ? ' active' : '' ?>" data-card="<?= esc($s['key']) ?>" href="<?= $isOpen ? '?' : '?stat=' . esc($s['key']) ?>">
       <span class="stat-icon tone-<?= esc($s['tone']) ?>"><i class="bi <?= esc($s['icon']) ?>"></i></span>
       <h3><?= esc($s['label']) ?></h3>
       <div class="value"><?= esc((string) $s['value']) ?></div>
@@ -158,6 +158,7 @@ function atWoToggle() {
 function switchAtTab(key) {
   document.querySelectorAll('#atTabs .sub-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
   document.querySelectorAll('.at-pane').forEach(p => p.style.display = p.id === 'at-pane-' + key ? '' : 'none');
+  document.getElementById('at-pane-' + key)?.ttAnnounce?.();
   const btn = document.getElementById('atAddBtn');
   const add = addByTab[key];
   btn.style.display = add ? '' : 'none';
@@ -191,5 +192,7 @@ function toggleAtAlerts(level) {
 
 document.querySelectorAll('.at-pane').forEach(attachTableTools);
 const _si = document.getElementById('statInline'); if (_si) attachTableTools(_si);
+<?php helper('facilities'); ?>
+fuFollowTableTools(<?= fac_card_data($stat_detail ?? []) ?>);
 </script>
 <?= $this->endSection() ?>

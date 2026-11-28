@@ -130,11 +130,11 @@ class SafetyController extends BaseController
             $registerTabs[] = [
                 'key'     => strtolower(str_replace(' ', '-', $type)),
                 'label'   => $label,
-                'columns' => ['Code', 'Building', 'Floor', 'Details', 'Status', 'Next Check', 'Expires'],
+                'columns' => ['Code', 'Building', 'Floor', 'Details', 'Next Check', 'Expires', 'Status'],
                 'rows'    => array_map(fn($r) => [
                     $r['code'], $r['building'], $r['floor'] ?? '—', $r['detail'] ?: '—',
-                    $r['status'] !== 'Working' ? $r['status'] : ($r['due'] === 'OK' ? 'Good' : $r['due']),
                     $fmt($r['next'] ?? null), $fmt($r['expires'] ?? null),
+                    $r['status'] !== 'Working' ? $r['status'] : ($r['due'] === 'OK' ? 'Good' : $r['due']),
                 ], $list),
             ];
         }

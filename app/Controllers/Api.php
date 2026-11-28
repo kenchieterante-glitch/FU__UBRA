@@ -87,18 +87,37 @@ class Api extends BaseController
             return $this->response->setStatusCode(401)->setJSON(['message' => 'Invalid credentials']);
         }
 
+        // Same throttle as the web login: 5 wrong tries per ID + IP locks sign-in for 5 minutes.
+        $throttleKey = 'login_' . md5(strtolower($employeeId) . '|' . $this->request->getIPAddress());
+        $tries = (int) (cache($throttleKey) ?? 0);
+        if ($tries >= 5) {
+            return $this->response->setStatusCode(429)->setJSON(['message' => 'Too many failed attempts. Please wait 5 minutes and try again.']);
+        }
+
+        // Real FU employees sign in with their FU password (verified by the FU MIS, like the
+        // web login); local passwords still work for test accounts or if the MIS is unreachable.
+        $mis      = new \App\Libraries\FuMisClient();
+        $misLogin = $mis->isConfigured() ? $mis->login($employeeId, $password) : ['ok' => false];
+
         $userModel = new UserModel();
         $user      = $userModel->getByEmployeeId($employeeId);
 
         if (!$user) {
+            if ($misLogin['ok']) {
+                return $this->response->setStatusCode(403)->setJSON(['message' => 'Your FU account was verified, but it has no UBRA access yet. Ask the UBRA administrator to create your account.']);
+            }
+            cache()->save($throttleKey, $tries + 1, 300);
             return $this->response->setStatusCode(401)->setJSON(['message' => 'Invalid credentials']);
         }
 
         $storedHash = $user['password_hash'] ?? $user['password'] ?? null;
 
-        if (empty($storedHash) || !password_verify($password, $storedHash)) {
+        if (!$misLogin['ok'] && (empty($storedHash) || !password_verify($password, $storedHash))) {
+            cache()->save($throttleKey, $tries + 1, 300);
             return $this->response->setStatusCode(401)->setJSON(['message' => 'Invalid credentials']);
         }
+
+        cache()->delete($throttleKey);
 
         return $this->response->setJSON($this->buildAuthPayload($user, $employeeId));
     }
@@ -213,6 +232,11 @@ class Api extends BaseController
         $builder = $model->where('is_archived', 0);
         if (!empty($category)) {
             $builder = $builder->where('category', $category);
+        }
+        // Same per-role Tools scope as the web (e.g. Personnel & Tools sees Power Tools only).
+        $scoped = \App\Libraries\ToolsScope::categoriesFor((string) ($this->currentApiUser()['role'] ?? ''));
+        if ($scoped !== null) {
+            $builder = $builder->whereIn('category', $scoped);
         }
         $rows = $builder->orderBy('id', 'DESC')->findAll();
 
@@ -1740,7 +1764,7 @@ class Api extends BaseController
     private function guardTripAction(int $id, string $action)
     {
         $me = $this->currentApiUser();
-        if (!$me || !in_array(strtolower((string) $me['role']), ['security', 'administrator'], true)) {
+        if (!$me || !in_array(strtolower((string) $me['role']), ['guard', 'security', 'administrator'], true)) {
             return $this->response->setStatusCode(403)->setJSON(['message' => 'Only the guard can check trip tickets in or out.']);
         }
 

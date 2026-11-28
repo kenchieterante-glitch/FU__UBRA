@@ -14,6 +14,11 @@
 </div>
 
 <div class="table-card">
+  <div class="table-toolbar">
+    <div class="toolbar-left">
+      <?= view('records/_section_menu', ['title' => $title ?? null]) ?>
+    </div>
+  </div>
   <div class="tools-table-scroll">
   <table id="mfTable" class="data-table">
     <thead>

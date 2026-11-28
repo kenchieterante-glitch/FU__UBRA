@@ -29,6 +29,7 @@ $borrowDetails = tool_borrow_details($recordList, $badgeClassFor);
 <div class="table-card">
   <div class="table-toolbar">
     <div class="toolbar-left">
+      <?= view('Tools/_section_menu', ['title' => $title ?? null]) ?>
       <div class="toolbar-search">
         <input type="text" id="borrowingSearch" class="search-box" placeholder="Search borrowing records…" title="Search by tool name, code, or borrower" oninput="filterBorrowingTable()">
         <i class="bi bi-search search-icon"></i>
@@ -245,6 +246,7 @@ function submitReturnTool() {
 // while a popup or the filter menu is open so nothing in progress is lost.
 let borrowingRefreshing = false;
 async function refreshBorrowing() {
+  if (document.querySelector('.ra-menu.open')) return; // an actions menu is open: don't redraw the row under it
   if (document.hidden || borrowingRefreshing) return;
   if (Array.from(document.querySelectorAll('.modal')).some(m => m.style.display === 'flex')) return;
   if (document.getElementById('borrowFilterPopup')?.classList.contains('visible')) return;

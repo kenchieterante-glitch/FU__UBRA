@@ -15,17 +15,20 @@ $statusLabel = fn($s) => $s === 'New' ? 'Good' : $s;
 </div>
 
 <div class="stat-cards">
-  <div class="stat-card"><span class="stat-icon tone-maroon"><i class="bi bi-buildings"></i></span><h3>Buildings</h3><div class="value"><?= count($rows) ?></div></div>
-  <div class="stat-card"><span class="stat-icon tone-green"><i class="bi bi-fire"></i></span><h3>Extinguishers</h3><div class="value"><?= (int) $totalUnits ?></div></div>
-  <div class="stat-card"><span class="stat-icon tone-gold"><i class="bi bi-building-check"></i></span><h3>With Extinguisher</h3><div class="value"><?= (int) $withUnits ?>/<?= count($rows) ?></div></div>
-  <div class="stat-card"><span class="stat-icon tone-red"><i class="bi bi-exclamation-triangle-fill"></i></span><h3>Need Attention</h3><div class="value"><?= (int) $needing ?></div></div>
+  <div class="stat-card" data-stat-key="buildings"><span class="stat-icon tone-maroon"><i class="bi bi-buildings"></i></span><h3>Buildings</h3><div class="value"><?= count($rows) ?></div></div>
+  <div class="stat-card" data-stat-key="units"><span class="stat-icon tone-green"><i class="bi bi-fire"></i></span><h3>Extinguishers</h3><div class="value"><?= (int) $totalUnits ?></div></div>
+  <div class="stat-card" data-stat-key="with"><span class="stat-icon tone-gold"><i class="bi bi-building-check"></i></span><h3>With Extinguisher</h3><div class="value"><?= (int) $withUnits ?>/<?= count($rows) ?></div></div>
+  <div class="stat-card" data-stat-key="attention"><span class="stat-icon tone-red"><i class="bi bi-exclamation-triangle-fill"></i></span><h3>Need Attention</h3><div class="value"><?= (int) $needing ?></div></div>
 </div>
 
 <div class="fac-pane">
   <div class="fe-toolbar-row">
-    <div class="toolbar-search">
-      <input type="text" id="bldgSearch" class="search-box" placeholder="Search building or floor…" oninput="applyBldgFilters()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('safety/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="bldgSearch" class="search-box" placeholder="Search building or floor…" oninput="applyBldgFilters()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
       <?php if ($needing > 0): ?>
@@ -56,7 +59,7 @@ $statusLabel = fn($s) => $s === 'New' ? 'Good' : $s;
       <?php foreach ($rows as $i => $r):
           $state = count($r['units']) === 0 ? 'none' : ($r['attention'] > 0 ? 'attention' : 'ok');
       ?>
-        <tr class="bldg-row" style="cursor:pointer" data-state="<?= $state ?>"
+        <tr class="bldg-row" style="cursor:pointer" data-state="<?= $state ?>" data-units="<?= count($r['units']) ?>"
             data-search="<?= esc(strtolower($r['name'] . ' ' . implode(' ', $r['floors']))) ?>"
             onclick="showBldgDetail(<?= (int) $i ?>)">
           <td><strong><?= esc($r['name']) ?></strong></td>
@@ -151,9 +154,18 @@ function setBldgStatus(v) {
 function applyBldgFilters() {
   const q = document.getElementById('bldgSearch').value.trim().toLowerCase();
   const st = document.getElementById('bldgStatus').value;
+  const shown = [];
   document.querySelectorAll('#bldgBody .bldg-row').forEach(r => {
-    r.style.display = ((!q || r.dataset.search.includes(q)) && (!st || r.dataset.state === st)) ? '' : 'none';
+    const on = (!q || r.dataset.search.includes(q)) && (!st || r.dataset.state === st);
+    r.style.display = on ? '' : 'none';
+    if (on) shown.push(r);
   });
+  // The summary cards describe the buildings listed.
+  const set = (key, text) => { document.querySelector('[data-stat-key="' + key + '"] .value').textContent = text; };
+  set('buildings', shown.length);
+  set('units', shown.reduce((sum, r) => sum + Number(r.dataset.units), 0));
+  set('with', shown.filter(r => Number(r.dataset.units) > 0).length + '/' + shown.length);
+  set('attention', shown.filter(r => r.dataset.state === 'attention').length);
 }
 </script>
 <?= $this->endSection() ?>

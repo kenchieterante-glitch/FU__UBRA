@@ -120,31 +120,56 @@ class SettingsController extends BaseController
         return redirect()->to('/settings');
     }
 
+    /**
+     * The roles UBRA actually recognizes (AuthFilter, sidebar, PersonnelScope,
+     * ToolsScope), stored value => label shown in Add User. Any other value
+     * would create an account that can only open its profile.
+     */
+    public const ROLE_OPTIONS = [
+        'Administrator'     => 'Administrator (all access)',
+        'Facilities'        => 'Facilities Supervisor',
+        'Janitorial'        => 'Janitorial (Waste Watch, Personnel: Janitors)',
+        'Security'          => 'Security (Safety & Security, Vehicles, Personnel: Drivers/Security/Maintenance)',
+        'Safety'            => 'Safety (Fire Safety only)',
+        'Assets'            => 'Asset Acquisition and Monitoring',
+        'Sports'            => 'Sports Equipment Monitoring',
+        'Tools'             => 'Tools Management',
+        'Personnel & Tools' => 'Personnel & Tools (Power Tools, Personnel: Maintenance/Carpentries/Construction)',
+        'Guard'             => 'Guard Station',
+    ];
+
     public function addUser()
     {
         if (!$this->session->get('isLoggedIn')) return redirect()->to('/login');
         if ($resp = $this->requireAdmin()) return $resp;
 
-        $fullName   = $this->request->getPost('full_name');
-        $employeeId = $this->request->getPost('emp_id');
-        $email      = $this->request->getPost('email');
-        $role       = $this->request->getPost('role') ?? 'Staff';
-        $password   = $this->request->getPost('password');
+        $fullName   = trim((string) $this->request->getPost('full_name'));
+        $employeeId = trim((string) $this->request->getPost('emp_id'));
+        $email      = trim((string) $this->request->getPost('email'));
+        $role       = (string) $this->request->getPost('role');
+        $password   = (string) $this->request->getPost('password');
 
-        if (empty($fullName) || empty($employeeId) || empty($email) || empty($password)) {
-            $this->session->setFlashdata('error', 'Full name, employee ID, email, and password are required.');
+        if ($fullName === '' || $employeeId === '' || $email === '') {
+            $this->session->setFlashdata('error', 'Full name, employee ID, and email are required.');
             return redirect()->to('/settings');
         }
-
-        if (strlen((string) $password) < 8) {
-            $this->session->setFlashdata('error', 'The password must be at least 8 characters.');
+        if (!array_key_exists($role, self::ROLE_OPTIONS)) {
+            $this->session->setFlashdata('error', 'Please choose a role from the list.');
             return redirect()->to('/settings');
         }
-        $taken = $this->db->table('users')->groupStart()
-            ->where('emp_id', $employeeId)->orWhere('username', $employeeId)->orWhere('email', $email)
-            ->groupEnd()->countAllResults();
-        if ($taken > 0) {
-            $this->session->setFlashdata('error', 'That employee ID or email is already used by another account.');
+        // Left blank, the person signs in with their FU password (checked by the FU MIS at login).
+        // The account still gets a random local password nobody knows, so the column is never empty
+        // and the account can't be opened with a guessable one.
+        $usesFuPassword = $password === '';
+        if (!$usesFuPassword && strlen($password) < 8) {
+            $this->session->setFlashdata('error', 'The password must be at least 8 characters, or leave it blank so they sign in with their FU password.');
+            return redirect()->to('/settings');
+        }
+        $taken = $this->db->table('users')
+            ->groupStart()->where('emp_id', $employeeId)->orWhere('username', $employeeId)->orWhere('email', $email)->groupEnd()
+            ->countAllResults();
+        if ($taken) {
+            $this->session->setFlashdata('error', "An account with employee ID {$employeeId} or email {$email} already exists.");
             return redirect()->to('/settings');
         }
 
@@ -160,12 +185,12 @@ class SettingsController extends BaseController
             'username'   => $employeeId,
             'email'      => $email,
             'role'       => $role,
-            'password'   => password_hash($password, PASSWORD_BCRYPT),
+            'password'   => password_hash($usesFuPassword ? bin2hex(random_bytes(24)) : $password, PASSWORD_BCRYPT),
             'created_at' => date('Y-m-d H:i:s'),
         ]);
 
-        $this->session->setFlashdata('success', "User {$employeeId} created.");
-        $this->logActivity('Settings', "Created user account {$fullName} ({$employeeId}), role: {$role}");
+        $this->session->setFlashdata('success', "User {$employeeId} created." . ($usesFuPassword ? ' They sign in with their FU password.' : ''));
+        $this->logActivity('Settings', "Created user account {$fullName} ({$employeeId}), role: {$role}" . ($usesFuPassword ? ' (FU password sign-in)' : ''));
         return redirect()->to('/settings');
     }
 

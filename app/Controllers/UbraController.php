@@ -709,7 +709,7 @@ class UbraController extends BaseController
             . "- Safety and Security (sidebar group) — Fire Safety (extinguishers, smoke detectors, alarms, exit signs), Safety Inspection, Guard Monitoring (the guard lends and receives keys by scanning staff ID and key tag) and List of Keys with QR codes.\n"
             . "- Sports Equipment and Assets (vehicles, motor pool, trip tickets, GPS) department portals.\n"
             . "- SMS Outbox (Notifications) — every text made for staff; Simulated until an SMS gateway is connected. Voice reminders read urgent alerts aloud on the Notifications page.\n"
-            . "- Dashboard — campus-wide KPI overview (pending requests, active borrowings, vehicles in use, maintenance due, cleaning completion).\n"
+            . "- Dashboard — campus-wide KPI overview (pending requests, unreturned items, vehicles in use, maintenance due, cleaning completion).\n"
             . "- Personnel Management — staff records, by category (Drivers, Janitors, Carpentries Shop, Maintenance, Construction Workers), Job Order personnel, contracts.\n"
             . "- Vehicle Management — fleet records, fuel logs, fuel-need predictions; GPS Tracker (live status) and Trip Ticket (travel requests/dispatch) live under the same section.\n"
             . "- Equipment Management — all tools/equipment by category (Power Tools, Supplies & Materials), borrowing ledger.\n"

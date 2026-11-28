@@ -76,7 +76,16 @@ window.attachTableTools = function (panel) {
       const okFl = !fSel || !fSel.value || cell(r, floorIdx) === fSel.value;
       r.style.display = okQ && okF && okB && okFl ? '' : 'none';
     });
+    announce();
   }
+  // Lets the page's summary cards follow this toolbar (see stat-cards.js).
+  function announce() {
+    document.dispatchEvent(new CustomEvent('tt-filter', { detail: {
+      panel, q: search.value, status: filter ? filter.value : '', statusHead: heads[statusIdx] || '',
+      building: bSel ? bSel.value : '', floor: fSel ? fSel.value : '',
+    } }));
+  }
+  panel.ttAnnounce = announce;
 
   function reorder() {
     const v = sort.value;

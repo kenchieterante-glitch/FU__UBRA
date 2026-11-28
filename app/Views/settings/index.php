@@ -496,36 +496,32 @@
             <?= csrf_field() ?>
             <div class="modal-body">
                 <div class="form-group">
-                    <label>Full Name <span class="req">*</span></label>
-                    <input type="text" name="full_name" placeholder="e.g. Juan Dela Cruz" required>
+                    <label>Employee ID <span class="req">*</span></label>
+                    <input type="text" name="emp_id" id="addUserEmpId" placeholder="e.g. 204127" required>
+                    <small id="addUserMisHint" class="mis-lookup-hint" aria-live="polite">Type the FU ID number to fill in the name from FU MIS.</small>
                 </div>
                 <div class="form-group">
-                    <label>Employee ID <span class="req">*</span></label>
-                    <input type="text" name="emp_id" placeholder="e.g. 12345" required>
+                    <label>Full Name <span class="req">*</span></label>
+                    <input type="text" name="full_name" id="addUserFullName" placeholder="e.g. Juan Dela Cruz" required>
                 </div>
                 <div class="form-group">
                     <label>Email <span class="req">*</span></label>
-                    <input type="email" name="email" placeholder="jdoe@foundation.edu.ph" required>
+                    <input type="email" name="email" id="addUserEmail" placeholder="e.g. juan.delacruz@foundationu.com" required>
+                    <small id="addUserEmailHint" class="mis-lookup-hint" aria-live="polite"></small>
                 </div>
                 <div class="form-group">
                     <label>Role</label>
-                    <select name="role">
-                        <option>System Administrator</option>
-                        <option selected>Staff</option>
-                        <option>B&G Head</option>
-                        <option>Technician</option>
-                        <option>Driver</option>
-                        <option>Janitorial Staff</option>
-                        <option>Borrower</option>
-                        <option value="Security">Security Head</option>
-                        <option value="Tools">Tools Head</option>
-                        <option value="Facilities">Facilities Supervisor</option>
-                        <option value="Janitorial">Janitorial Supervisor</option>
+                    <select name="role" required>
+                        <option value="" disabled selected>Select a role</option>
+                        <?php foreach (\App\Controllers\SettingsController::ROLE_OPTIONS as $roleValue => $roleLabel): ?>
+                        <option value="<?= esc($roleValue, 'attr') ?>"><?= esc($roleLabel) ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="form-group">
-                    <label>Password <span class="req">*</span></label>
-                    <input type="password" name="password" placeholder="Minimum 8 characters" required>
+                    <label>Password <span class="opt">(optional)</span></label>
+                    <input type="password" name="password" placeholder="Leave blank to use their FU password" autocomplete="new-password">
+                    <small class="mis-lookup-hint">Leave this blank and the person signs in with their FU password. Only set one for accounts that can't use FU MIS (minimum 8 characters).</small>
                 </div>
             </div>
             <div class="modal-footer">
@@ -605,6 +601,71 @@ else       switchTab('general');
 
 // ── Modal helpers ──────────────────────────────────────────────
 function openAddUserModal()  { document.getElementById('addUserModal').style.display = 'flex'; }
+
+// Add User: look the employee ID up in FU MIS and fill in the full name.
+(function () {
+  const idInput    = document.getElementById('addUserEmpId');
+  const nameInput  = document.getElementById('addUserFullName');
+  const emailInput = document.getElementById('addUserEmail');
+  const hint       = document.getElementById('addUserMisHint');
+  const emailHint  = document.getElementById('addUserEmailHint');
+  if (!idInput || !nameInput || !hint) return;
+
+  // FU addresses follow first names joined + "." + last name @foundationu.com
+  // (e.g. maisietherese.tigmo@foundationu.com). FU MIS has no email field, so
+  // this is only a suggestion; the admin should confirm it.
+  const FU_EMAIL_DOMAIN = 'foundationu.com';
+  let suggestedEmail = '';
+  const emailPart = text => String(text || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')       // Añar -> Anar
+    .toLowerCase()
+    .replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, '')              // drop name suffixes
+    .replace(/[^a-z]/g, '');                                // spaces, dots, hyphens
+  function suggestEmail(emp) {
+    if (!emailInput) return;
+    const first = emailPart(emp.first_name), last = emailPart(emp.last_name);
+    if (!first || !last) return;
+    // Only replace an address the admin hasn't typed themselves.
+    if (emailInput.value.trim() !== '' && emailInput.value.trim() !== suggestedEmail) return;
+    suggestedEmail = first + '.' + last + '@' + FU_EMAIL_DOMAIN;
+    emailInput.value = suggestedEmail;
+    emailHint.className = 'mis-lookup-hint';
+    emailHint.textContent = 'Suggested from the name. Please confirm this is their actual FU email.';
+  }
+  if (emailInput) {
+    emailInput.addEventListener('input', () => { if (emailInput.value.trim() !== suggestedEmail) emailHint.textContent = ''; });
+  }
+
+  let lastLookedUp = '';
+  const setHint = (text, tone) => { hint.textContent = text; hint.className = 'mis-lookup-hint' + (tone ? ' is-' + tone : ''); };
+
+  async function lookUp() {
+    const id = idInput.value.trim();
+    if (id === '' || id === lastLookedUp) return;
+    lastLookedUp = id;
+
+    setHint('Checking FU MIS...');
+    try {
+      const res  = await fetch('<?= base_url('personnel/mis-lookup') ?>?employee_id=' + encodeURIComponent(id));
+      const data = await res.json();
+      if (id !== idInput.value.trim()) return; // the ID changed while waiting
+      if (!res.ok) {
+        setHint((data.error || 'FU MIS lookup failed.') + ' You can type the name manually.', 'error');
+        return;
+      }
+      const emp = data.employee;
+      nameInput.value = emp.full_name;
+      suggestEmail(emp);
+      setHint('Found in FU MIS: ' + [emp.position, emp.department_name].filter(Boolean).join(', ') + '.', 'ok');
+    } catch (e) {
+      setHint('Could not reach FU MIS. You can type the name manually.', 'error');
+    }
+  }
+
+  idInput.addEventListener('blur', lookUp);
+  idInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookUp(); } });
+  idInput.addEventListener('input', () => { if (idInput.value.trim() !== lastLookedUp) setHint('Type the FU ID number to fill in the name from FU MIS.'); });
+})();
 function closeAddUserModal() { document.getElementById('addUserModal').style.display = 'none'; }
 
 document.querySelectorAll('.modal-overlay').forEach(o => {

@@ -24,32 +24,32 @@ helper('facilities');
 
 <?php if (!$showCategoryTabs): ?>
 <div class="stat-cards" id="toolsStatCards">
-  <div class="stat-card stat-card-clickable" onclick="filterToolsByStat('')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="total" onclick="filterToolsByStat('')" role="button" tabindex="0">
     <span class="stat-icon tone-maroon"><i class="bi bi-tools"></i></span>
     <h3>Total Equipment</h3>
     <div class="value" id="statTotalTools"><?= esc((string) ((int) ($total_tools ?? 0))) ?></div>
   </div>
-  <div class="stat-card stat-card-clickable" onclick="filterToolsByStat('available')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="available" onclick="filterToolsByStat('available')" role="button" tabindex="0">
     <span class="stat-icon tone-green"><i class="bi bi-check-circle-fill"></i></span>
     <h3>Available Tools</h3>
     <div class="value" id="statAvailableTools"><?= esc((string) ((int) ($available_tools ?? 0))) ?></div>
   </div>
-  <div class="stat-card stat-card-clickable" onclick="filterToolsByStat('borrowed')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="borrowed" onclick="filterToolsByStat('borrowed')" role="button" tabindex="0">
     <span class="stat-icon tone-neutral"><i class="bi bi-hand-index-thumb-fill"></i></span>
     <h3>Borrowed Tools</h3>
     <div class="value" id="statBorrowedTools"><?= esc((string) ((int) ($borrowed_tools ?? 0))) ?></div>
   </div>
-  <div class="stat-card stat-card-clickable" onclick="filterToolsByStat('maintenance')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="maintenance" onclick="filterToolsByStat('maintenance')" role="button" tabindex="0">
     <span class="stat-icon tone-gold"><i class="bi bi-wrench-adjustable"></i></span>
     <h3>Needs Maintenance</h3>
     <div class="value" id="statMaintenanceTools"><?= esc((string) ((int) ($maintenance_tools ?? 0))) ?></div>
   </div>
-  <div class="stat-card stat-card-clickable" onclick="filterToolsByStat('disposal')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="disposal" onclick="filterToolsByStat('disposal')" role="button" tabindex="0">
     <span class="stat-icon tone-red"><i class="bi bi-trash3-fill"></i></span>
     <h3>Disposal</h3>
     <div class="value" id="statDisposalTools"><?= esc((string) ((int) ($disposal_tools ?? 0))) ?></div>
   </div>
-  <div class="stat-card stat-card-clickable" onclick="filterToolsByStat('consumable')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="consumable" onclick="filterToolsByStat('consumable')" role="button" tabindex="0">
     <span class="stat-icon tone-blue"><i class="bi bi-box2"></i></span>
     <h3>Supplies &amp; Materials</h3>
     <div class="value" id="statConsumableTools"><?= esc((string) ((int) ($consumable_tools ?? 0))) ?></div>
@@ -60,6 +60,7 @@ helper('facilities');
 <div class="table-card">
   <div class="table-toolbar">
     <div class="toolbar-left">
+      <?= view('Tools/_section_menu', ['title' => $title ?? null]) ?>
       <div class="toolbar-search">
         <input type="text" id="toolsSearch" class="search-box" placeholder="Search tools…" title="Search by tool name, code, category, or location" oninput="filterToolsTable()">
         <i class="bi bi-search search-icon"></i>
@@ -121,11 +122,11 @@ helper('facilities');
                 <div class="dd-select-option" data-value="2-desc" role="option">Category (Z&ndash;A)</div>
                 <div class="dd-select-option" data-value="5-asc" role="option">Condition (A&ndash;Z)</div>
                 <div class="dd-select-option" data-value="5-desc" role="option">Condition (Z&ndash;A)</div>
-                <div class="dd-select-option" data-value="6-asc" role="option">Status (A&ndash;Z)</div>
-                <div class="dd-select-option" data-value="6-desc" role="option">Status (Z&ndash;A)</div>
+                <div class="dd-select-option" data-value="<?= $isConsumablePage ? 8 : 7 ?>-asc" role="option">Status (A&ndash;Z)</div>
+                <div class="dd-select-option" data-value="<?= $isConsumablePage ? 8 : 7 ?>-desc" role="option">Status (Z&ndash;A)</div>
                 <?php if ($isConsumablePage): ?>
-                  <div class="dd-select-option" data-value="8-asc" role="option">Stock (Low&ndash;High)</div>
-                  <div class="dd-select-option" data-value="8-desc" role="option">Stock (High&ndash;Low)</div>
+                  <div class="dd-select-option" data-value="7-asc" role="option">Stock (Low&ndash;High)</div>
+                  <div class="dd-select-option" data-value="7-desc" role="option">Stock (High&ndash;Low)</div>
                 <?php endif; ?>
               </div>
             </div>
@@ -145,9 +146,9 @@ helper('facilities');
       <th>Location</th>
       <th>Custodian</th>
       <th>Condition</th>
-      <th>Status</th>
       <th>Borrower</th>
       <?php if ($isConsumablePage): ?><th>Stock</th><?php endif; ?>
+      <th>Status</th>
       <th>Actions</th>
     </tr>
   </thead>
@@ -286,9 +287,9 @@ function openToolDetail(id) {
         const qtyCell = h.returnedQuantity != null && h.returnedQuantity !== h.quantity
           ? `${esc(h.quantity)} ${esc(h.unit)} (${esc(h.returnedQuantity)} returned)`
           : `${esc(h.quantity)} ${esc(h.unit)}`;
-        return `<tr><td>${esc(h.borrowed)}</td><td>${esc(h.borrower)}</td><td>${esc(h.department)}</td><td>${esc(h.due)}</td><td>${qtyCell}</td><td>${esc(h.status)}</td></tr>`;
+        return `<tr><td>${esc(h.borrowed)}</td><td>${esc(h.borrower)}</td><td>${esc(h.department)}</td><td>${esc(h.due)}</td><td>${esc(h.returned)}</td><td>${qtyCell}</td><td>${esc(h.status)}</td></tr>`;
       }).join('')
-    : `<tr><td colspan="6">No borrow history recorded yet.</td></tr>`;
+    : `<tr><td colspan="7">No borrow history recorded yet.</td></tr>`;
 
   document.getElementById('tdBody').innerHTML = `
     <div class="detail-section">
@@ -316,7 +317,7 @@ function openToolDetail(id) {
       <div class="detail-section-title">Borrow History</div>
       <div class="history-table-wrap">
         <table class="history-table">
-          <thead><tr><th>Date Borrowed</th><th>Borrower</th><th>Department</th><th>Due Back</th><th>Quantity</th><th>Status</th></tr></thead>
+          <thead><tr><th>Date Borrowed</th><th>Borrower</th><th>Department</th><th>Due Back</th><th>Date Returned</th><th>Quantity</th><th>Status</th></tr></thead>
           <tbody>${historyRows}</tbody>
         </table>
       </div>
@@ -355,21 +356,30 @@ function renderToolsRefillLog() {
 }
 renderToolsRefillLog();
 
+let toolsCard = ''; // the summary card clicked, if any
+
 function filterToolsTable() {
   const search = document.getElementById('toolsSearch').value.toLowerCase();
   const category = document.getElementById('toolsCategory').value.toLowerCase();
   const availability = document.getElementById('toolsAvailability').value.toLowerCase();
   const condition = document.getElementById('toolsCondition').value.toLowerCase();
-  document.querySelectorAll('#toolsTable tbody tr').forEach(row => {
-    const text = row.innerText.toLowerCase();
-    const categoryText = row.children[2]?.innerText.toLowerCase() ?? '';
-    const conditionText = row.children[5]?.innerText.toLowerCase() ?? '';
-    const availabilityText = row.children[6]?.innerText.toLowerCase() ?? '';
-    const matches = text.includes(search)
-      && (!category || categoryText === category)
-      && (!availability || availabilityText === availability)
-      && (!condition || conditionText === condition);
-    row.style.display = matches ? '' : 'none';
+  const cell = (row, i) => (row.children[i]?.textContent ?? '').trim().toLowerCase();
+  // The Category column shows the display name ("Supplies & Materials"), the filter value is the stored one.
+  const picker = document.getElementById('toolsCategory');
+  const categoryLabel = category ? picker.options[picker.selectedIndex].text.trim().toLowerCase() : '';
+  const isSupply = row => ['consumable', 'supplies & materials'].includes(cell(row, 2));
+  const status = row => cell(row, row.children.length - 2); // Status sits just before Actions
+  const is = value => row => status(row) === value;
+
+  fuStatCards({
+    rows: Array.from(document.querySelectorAll('#toolsTable tbody tr')).filter(r => r.children.length > 1),
+    inScope: row => row.textContent.toLowerCase().includes(search)
+      && (!category || cell(row, 2) === category || cell(row, 2) === categoryLabel)
+      && (!availability || status(row) === availability)
+      && (!condition || cell(row, 5) === condition),
+    tests: { total: null, available: is('available'), borrowed: is('borrowed'), maintenance: is('maintenance'), disposal: is('disposal'), consumable: isSupply },
+    selected: toolsCard,
+    show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
   });
 }
 
@@ -416,21 +426,9 @@ function applyToolsSort(value) {
   rows.forEach(row => tbody.appendChild(row));
 }
 
-// Stat cards act as quick filters into the table below — same as Vehicle
-// Management: the cards stay right where they are, the table just filters
-// in place, no hiding the cards and no "Back to Overview" bar.
+// Clicking a summary card narrows the table to that card; the search box and filters stay applied.
 function filterToolsByStat(kind) {
-  document.getElementById('toolsSearch').value = '';
-  document.getElementById('toolsCategory').value = '';
-  document.getElementById('toolsAvailability').value = '';
-  document.getElementById('toolsCondition').value = '';
-
-  if (kind === 'available')   document.getElementById('toolsAvailability').value = 'Available';
-  if (kind === 'borrowed')    document.getElementById('toolsAvailability').value = 'Borrowed';
-  if (kind === 'maintenance') document.getElementById('toolsAvailability').value = 'Maintenance';
-  if (kind === 'disposal')    document.getElementById('toolsAvailability').value = 'Disposal';
-  if (kind === 'consumable')  document.getElementById('toolsCategory').value = 'Consumable';
-
+  toolsCard = fuPickCard(toolsCard, kind || 'total', 'total');
   filterToolsTable();
 }
 
@@ -497,6 +495,7 @@ if (toolsUrlFilter) filterToolsByStat(toolsUrlFilter);
 let toolsRefreshing = false;
 let lastToolsRowsHtml = null; // rows are only redrawn when they really changed, so tick boxes don't flicker
 async function refreshTools() {
+  if (document.querySelector('.ra-menu.open')) return; // an actions menu is open: don't redraw the row under it
   if (document.hidden || toolsRefreshing) return; // don't poll in the background or overlap requests
   if (Array.from(document.querySelectorAll('.modal')).some(m => m.style.display === 'flex')) return;
   if (document.querySelector('#toolsTableBody .bulk-check:checked') || document.querySelector('table.bulk-mode')) return; // rows are ticked: don't redraw the table under the user
@@ -521,21 +520,11 @@ async function refreshTools() {
       renderToolsRefillLog();
     }
 
-    const setStat = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    setStat('statTotalTools', data.total_tools ?? 0);
-    setStat('statAvailableTools', data.available_tools ?? 0);
-    setStat('statBorrowedTools', data.borrowed_tools ?? 0);
-    setStat('statMaintenanceTools', data.maintenance_tools ?? 0);
-    setStat('statDisposalTools', data.disposal_tools ?? 0);
-    setStat('statConsumableTools', data.consumable_tools ?? 0);
-
     // Re-apply whatever search/category/availability/condition filter and
     // sort the user currently has set — fresh rows would otherwise show
     // unfiltered.
-    if (toolsRowsChanged) {
-      filterToolsTable();
-      applyToolsSort();
-    }
+    filterToolsTable(); // also recounts the summary cards
+    if (toolsRowsChanged) applyToolsSort();
   } catch (e) {
     // Silent — a missed refresh just tries again next interval.
   } finally {

@@ -243,14 +243,19 @@ class ToolsController extends BaseController
                     // true quantity returned so far, rather than assuming
                     // it always equals the full borrowed amount.
                     $returnedSum = $returnModel->where('borrow_id', $h['id'])
-                        ->selectSum('quantity_returned')->first();
+                        ->selectSum('quantity_returned')->selectMax('return_date')->first();
                     $returnedQty = (float) ($returnedSum['quantity_returned'] ?? 0);
+                    // The latest return's date; older records marked Returned may have none saved.
+                    $returnedOn  = !empty($returnedSum['return_date'])
+                        ? date('M j, Y', strtotime($returnedSum['return_date']))
+                        : ($h['status'] === 'Returned' ? 'Not recorded' : '—');
 
                     return [
                         'borrower'        => $h['borrower'] ?: 'Not on record',
                         'department'      => $h['department'] ?: '—',
                         'borrowed'        => !empty($h['borrowed_date']) ? date('M j, Y', strtotime($h['borrowed_date'])) : '—',
                         'due'             => !empty($h['expected_return']) ? date('M j, Y', strtotime($h['expected_return'])) : '—',
+                        'returned'        => $returnedOn,
                         'status'          => $h['status'],
                         'quantity'        => (float) ($h['quantity'] ?? 1),
                         'returnedQuantity'=> $returnedQty > 0 ? $returnedQty : null,

@@ -1,18 +1,10 @@
 <style>
-  .tp-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem;padding:.8rem 1rem;margin-top:2px;border-top:1px solid rgba(0,0,0,.1);font-size:.8rem;color:var(--text)}
-  .tp-pages{display:flex;align-items:center;gap:.3rem}
-  .tp-btn{min-width:30px;height:30px;padding:0 .5rem;border-radius:6px;border:1.5px solid rgba(0,0,0,.15);background:#fff;color:#222;font-size:.78rem;cursor:pointer}
-  .tp-btn:hover:not(:disabled){border-color:#800000;color:#800000}
-  .tp-btn.active{background:#1f2937;border-color:#1f2937;color:#fff}
-  .tp-btn:disabled{opacity:.4;cursor:not-allowed}
-  .tp-gap{color:var(--text);padding:0 .2rem}
+  /* The look of the pager lives in base.css, shared with Notifications and Report Center */
   tr.tp-hide{display:none !important}
   .tp-footer.tp-off{display:none !important}
-  [data-theme="dark"] .tp-footer{color:#aaa;border-top-color:rgba(255,255,255,.12)}
-  [data-theme="dark"] .tp-btn{background:#2a2a2a;color:#eee;border-color:rgba(255,255,255,.18)}
 </style>
 <script>
-// Paging for every table, same look as the Reports page: 10 rows per page, "Showing x to y of z entries", page buttons.
+// Paging for every table, same as the Notification Center: 10 rows per page, "Showing x–y of z entries", page buttons.
 // Pages work on top of each page's own filters (rows a filter hides never count) and of the select-all boxes.
 (function () {
   var PAGE_SIZE = 10;
@@ -51,7 +43,9 @@
     this.footer = document.createElement('div');
     this.footer.className = 'tp-footer';
     this.footer.style.display = 'none';
-    var anchor = table.closest('.table-wrap, .table-scroll') || table;
+    // The footer goes after the box that scrolls the table, so it stays put while the list scrolls.
+    var anchor = table.closest('.table-wrap, .table-scroll, [class*="table-scroll"]') || table; // includes tools-, vehicles- and personnel-table-scroll
+    this.scroller = anchor;
     anchor.parentNode.insertBefore(this.footer, anchor.nextSibling);
   }
 
@@ -68,19 +62,20 @@
       if (Math.floor(i / PAGE_SIZE) + 1 !== self.page) g.forEach(function (tr) { tr.classList.add('tp-hide'); });
     });
 
-    if (total <= PAGE_SIZE) { this.footer.style.display = 'none'; return; }
-    var start = (this.page - 1) * PAGE_SIZE + 1, end = Math.min(this.page * PAGE_SIZE, total);
+    // Every list with column headings keeps its footer, even for one page, so it is always in the same place.
+    if (total <= PAGE_SIZE && !this.table.tHead) { this.footer.style.display = 'none'; return; }
+    var start = total ? (this.page - 1) * PAGE_SIZE + 1 : 0, end = Math.min(this.page * PAGE_SIZE, total);
     this.footer.style.display = 'flex';
     this.footer.innerHTML = '';
     var label = document.createElement('div');
-    label.textContent = 'Showing ' + start + ' to ' + end + ' of ' + total + ' entries';
+    label.textContent = total ? 'Showing ' + start + '–' + end + ' of ' + total + ' entries' : 'No entries found';
     var wrap = document.createElement('div');
     wrap.className = 'tp-pages';
     function add(text, page, opts) {
       opts = opts || {};
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tp-btn' + (opts.active ? ' active' : ''); b.textContent = text; b.disabled = !!opts.disabled;
-      b.onclick = function () { self.page = page; self.render(); };
+      b.onclick = function () { self.page = page; self.render(); self.scroller.scrollTop = 0; };
       wrap.appendChild(b);
     }
     function gap() { var s = document.createElement('span'); s.className = 'tp-gap'; s.textContent = '…'; wrap.appendChild(s); }
@@ -90,7 +85,7 @@
     if (from > 1) { add('1', 1); if (from > 2) gap(); }
     for (var p = from; p <= to; p++) add(String(p), p, { active: p === this.page });
     if (to < pages) { if (to < pages - 1) gap(); add(String(pages), pages); }
-    add('»', Math.min(pages, this.page + 1), { disabled: this.page === pages });
+    add('Next »', Math.min(pages, this.page + 1), { disabled: this.page === pages });
     this.footer.appendChild(label);
     this.footer.appendChild(wrap);
   };

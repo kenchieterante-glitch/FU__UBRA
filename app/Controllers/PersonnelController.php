@@ -346,7 +346,7 @@ class PersonnelController extends BaseController
             'position'       => $person['position'] ?: '—',
             'employmentType' => ($person['employment_type'] ?? 'Regular') === 'JobOrder' ? 'Job Order' : 'Regular',
             'status'         => $person['status'] ?? 'Active',
-            'assignedTask'   => $person['assigned_task'] ?: 'No current assignment',
+            'assignedTask'   => $person['assigned_task'] ?: 'No description',
             'activeAssignment' => $activeAssignment ? [
                 'jobOrder'   => $activeAssignment['job_order_number'] . ' — ' . $activeAssignment['job_order_title'],
                 'location'   => $activeAssignment['assignment_location'] ?: '—',

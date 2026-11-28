@@ -36,7 +36,7 @@
   <?php foreach ($status as $s): ?>
     <?php if (!empty($s['key'])): ?>
       <?php $isOpen = ($active_stat ?? null) === $s['key']; ?>
-      <a class="stat-card stat-card-clickable<?= $isOpen ? ' active' : '' ?>" href="<?= $isOpen ? '?' : '?stat=' . esc($s['key']) ?>">
+      <a class="stat-card stat-card-clickable<?= $isOpen ? ' active' : '' ?>" data-card="<?= esc($s['key']) ?>" href="<?= $isOpen ? '?' : '?stat=' . esc($s['key']) ?>">
     <?php else: ?>
       <div class="stat-card">
     <?php endif; ?>
@@ -70,9 +70,12 @@
 
 
   <div class="fe-toolbar-row" id="woToolbar">
-    <div class="toolbar-search">
-      <input type="text" id="woSearch" class="search-box" placeholder="Search request, building, or requester…" oninput="applyWoFilters()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('facilities/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="woSearch" class="search-box" placeholder="Search request, building, or requester…" oninput="applyWoFilters()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
       <div class="filter-menu-wrapper">
@@ -197,9 +200,12 @@
 <?php if ($section === 'aircon'): ?>
 <div id="fac-b" class="fac-pane">
   <div class="fe-toolbar-row">
-    <div class="toolbar-search">
-      <input type="text" id="acSearch" class="search-box" placeholder="Search building, floor, unit, or tech…" oninput="applyAirconFilters()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('facilities/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="acSearch" class="search-box" placeholder="Search building, floor, unit, or tech…" oninput="applyAirconFilters()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
     <button type="button" class="fac-alert-icon fac-alert-btn alert-red fac-blink" id="acAlertRed" onclick="toggleAlertList('ac','red')" title="Overdue aircon units" aria-label="Overdue aircon units" style="display:none"><i class="bi bi-exclamation-triangle-fill"></i> <strong id="acAlertRedCount"></strong></button>
@@ -287,7 +293,7 @@
   </form>
   <div class="table-wrap" id="acListArea">
     <table class="sj-table">
-      <thead><tr><th style="width:34px;"><input type="checkbox" id="acSelectAll" title="Select all shown" aria-label="Select all shown" onclick="event.stopPropagation(); acToggleAll(this.checked)"></th><th>Building</th><th>Floor</th><th>Unit</th><th>Condition</th><th>Last Cleaning</th><th>Next Schedule</th><th>Schedule Status</th><th>Assigned Tech</th></tr></thead>
+      <thead><tr><th style="width:34px;"><input type="checkbox" id="acSelectAll" title="Select all shown" aria-label="Select all shown" onclick="event.stopPropagation(); acToggleAll(this.checked)"></th><th>Building</th><th>Floor</th><th>Unit</th><th>Condition</th><th>Last Cleaning</th><th>Next Schedule</th><th>Assigned Tech</th><th>Schedule Status</th></tr></thead>
       <tbody id="acBody">
         <?php if (empty($aircon)): ?>
           <tr><td colspan="9" class="empty-row">No aircon units registered yet.</td></tr>
@@ -300,6 +306,7 @@
             <td><?= esc($u['condition']) ?></td>
             <td><?= !empty($u['last_cleaning']) ? date('M d, Y', strtotime($u['last_cleaning'])) : '—' ?></td>
             <td><?= !empty($u['next_schedule']) ? date('M d, Y', strtotime($u['next_schedule'])) : '—' ?></td>
+            <td><?= esc($u['tech'] ?? 'Unassigned') ?></td>
             <td>
               <?php
                 $cls = match ($u['schedule']) {
@@ -310,7 +317,6 @@
               ?>
               <span class="tt-badge <?= $cls ?><?= in_array($u['schedule'], ['Overdue', 'Due Soon'], true) ? ' badge-blink' : '' ?>"><?= $u['schedule'] === 'Due Soon' ? '<i class="bi bi-exclamation-circle-fill fac-expire-icon"></i>Overdue in 7 Days' : esc($u['schedule']) ?></span>
             </td>
-            <td><?= esc($u['tech'] ?? 'Unassigned') ?></td>
           </tr>
         <?php endforeach; endif; ?>
       </tbody>
@@ -323,9 +329,12 @@
 <?php if ($section === 'janitorial'): ?>
 <div id="fac-d" class="fac-pane">
   <div class="fe-toolbar-row">
-    <div class="toolbar-search">
-      <input type="text" id="janSearch" class="search-box" placeholder="Search zone, staff, or supply…" oninput="filterCleaning()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('facilities/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="janSearch" class="search-box" placeholder="Search zone, staff, or supply…" oninput="filterCleaning()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
       <button type="button" class="fac-alert-icon fac-alert-btn alert-red fac-blink" id="cleanAlertRed" onclick="toggleAlertList('clean','red')" title="Overdue zones" aria-label="Overdue zones" style="display:none"><i class="bi bi-exclamation-triangle-fill"></i> <strong id="cleanAlertRedCount"></strong></button>
@@ -476,7 +485,7 @@
   <div class="jan-pane" id="jan-monitor" style="display:none">
     <div class="table-wrap">
       <table class="sj-table" data-bulk-endpoint="<?= base_url('records/bulk') ?>" data-bulk-actions="archive">
-        <thead><tr><th>Zone</th><th>Floor</th><th>Staff</th><th>Shift</th><th>Priority</th><th>Assigned Status</th><th>Tasks</th><th>Progress</th></tr></thead>
+        <thead><tr><th>Zone</th><th>Floor</th><th>Staff</th><th>Shift</th><th>Priority</th><th>Tasks</th><th>Progress</th><th>Assigned Status</th></tr></thead>
         <tbody>
           <?php if (empty($zones)): ?>
             <tr><td colspan="8" class="empty-row">No janitorial assignments yet.</td></tr>
@@ -487,9 +496,9 @@
               <td><?= esc($z['staff']) ?></td>
               <td><?= esc($z['shift']) ?></td>
               <td><?= $z['priority'] === 'Urgent' ? '<span class="tt-badge tt-pending">Urgent</span>' : esc($z['priority']) ?></td>
-              <td><?= esc($z['status']) ?></td>
               <td><?= (int) $z['done'] ?> / <?= (int) $z['total'] ?></td>
                 <td><span class="tt-badge <?= $z['badge'][1] ?><?= in_array($z['badge'][0], ['Overdue', 'Needs Cleaning'], true) ? ' badge-blink' : '' ?>"><?= esc($z['badge'][0]) ?></span></td>
+              <td><?= esc($z['status']) ?></td>
             </tr>
           <?php endforeach; endif; ?>
         </tbody>
@@ -535,9 +544,12 @@
 <?php if ($section === 'buildings'): ?>
 <div class="bld-page">
   <div class="fe-toolbar-row">
-    <div class="toolbar-search">
-      <input type="text" id="bldSearch" class="search-box" placeholder="Search building, inspector, or notes…" oninput="applyBuildingFilters()">
-      <i class="bi bi-search search-icon"></i>
+    <div class="fe-toolbar-left">
+      <?= view('facilities/_section_menu', ['title' => $title ?? null]) ?>
+      <div class="toolbar-search">
+        <input type="text" id="bldSearch" class="search-box" placeholder="Search building, inspector, or notes…" oninput="applyBuildingFilters()">
+        <i class="bi bi-search search-icon"></i>
+      </div>
     </div>
     <div class="fe-toolbar-actions">
       <button type="button" class="fac-alert-icon fac-alert-btn alert-red fac-blink" id="bldAlertRed" onclick="toggleAlertList('bld','red')" title="Urgent buildings" aria-label="Urgent buildings" style="display:none"><i class="bi bi-exclamation-triangle-fill"></i> <strong id="bldAlertRedCount"></strong></button>
@@ -1041,6 +1053,10 @@ function cleanShowFloors(name) {
 }
 document.addEventListener('campus-map-select', e => { if (e.detail.svgId === 'cleanMapSVG') cleanShowFloors(e.detail.name); });
 
+<?php helper('facilities'); ?>
+const cardData = <?= fac_card_data($stat_detail ?? []) ?>;
+const cardsOnly = (...keys) => Object.fromEntries(keys.filter(k => cardData[k]).map(k => [k, cardData[k]]));
+
 function applyBuildingFilters() {
   facShowFloorInfo();
   const q = document.getElementById('bldSearch').value.trim().toLowerCase();
@@ -1051,6 +1067,9 @@ function applyBuildingFilters() {
     const okBuilding = !facPick.bld.b || r.dataset.name === facPick.bld.b;
     r.style.display = okResult && okSearch && okBuilding ? '' : 'none';
   });
+  fuLinkedCards(cardsOnly('checked', 'attention', 'notchecked'),
+    { q, fields: [{ value: result, column: /^result$/i }, { value: facPick.bld.b, column: /^building$/i }] },
+    { checked: match => match('checked').length + ' / ' + (match('checked').length + match('notchecked').length) });
 }
 
 function sortBuildingRows() {
@@ -1298,6 +1317,11 @@ function applyAirconFilters() {
     const matchesSearch = !q || r.textContent.toLowerCase().includes(q);
     r.style.display = matchesBuilding && matchesStatus && matchesSearch ? '' : 'none';
   });
+  const schedule = document.getElementById('acStatusFilter');
+  fuLinkedCards(cardsOnly('ac_units', 'ac_alert', 'ac_broken'), { q, fields: [
+    { value: building, column: /^building$/i },
+    { value: status ? schedule.options[schedule.selectedIndex].text : '', column: /^schedule status$/i },
+  ] });
 }
 
 function filterAirconBuilding(building) {
@@ -1410,6 +1434,13 @@ function filterCleaning() {
     const matchesPlace = !inZoneTable || ((!facPick.clean.b || row.cells[0].textContent.trim() === facPick.clean.b) && (!facPick.clean.f || row.cells[1].textContent.trim() === facPick.clean.f));
     row.style.display = matchesSearch && matchesStatus && matchesPlace ? '' : 'none';
   });
+  const tasksDone = rows => rows.reduce((sum, r) => {
+    const [done, total] = String(r[3]).split('/').map(Number);
+    return [sum[0] + (done || 0), sum[1] + (total || 0)];
+  }, [0, 0]).join(' / ');
+  fuLinkedCards(cardsOnly('zones', 'tasks'),
+    { q, fields: [{ value: status, column: /^progress$/i }, { value: facPick.clean.b, column: /^zone$/i }, { value: facPick.clean.f, column: /^floor$/i }] },
+    { zones: match => match('zones').length + ' / ' + match('tasks').length, tasks: match => tasksDone(match('tasks')) });
   // Say so when a building / floor has no cleaning assignments, instead of leaving an empty table.
   document.querySelectorAll('#jan-daily tbody, #jan-monitor tbody').forEach(tb => {
     const rows = [...tb.querySelectorAll('tr:not(.fac-nomatch)')].filter(r => !r.querySelector('.empty-row'));
@@ -1474,6 +1505,8 @@ function applySupplyFilters() {
     const any = [...card.querySelectorAll('.sup-row')].some(r => r.style.display !== 'none');
     card.style.display = any ? '' : 'none';
   });
+  // The "out of stock" card follows the category and search; the Status box only narrows the list.
+  fuLinkedCards(cardsOnly('supplies'), { q, fields: [{ value: cat, column: /^category$/i }] });
 }
 
 function sortSupplyRows() {
@@ -1502,6 +1535,8 @@ function applyWoFilters() {
     const ok = (!q || t.toLowerCase().includes(q)) && (!pr || t.includes(pr)) && (!st || t.includes(st));
     r.style.display = ok ? '' : 'none';
   });
+  fuLinkedCards(cardsOnly('wo_open', 'wo_urgent', 'wo_done'),
+    { q, fields: [{ value: pr, column: /^priority$/i }, { value: st, column: /^status$/i }] });
 }
 
 function sortWoRows() {

@@ -2,7 +2,6 @@
 <?= $this->section('content') ?>
 <?php
   $kpis = $kpis ?? [];
-  $alerts = $alerts ?? [];
   $activity = $activity ?? [];
   $pending_tools_json = $pending_tools_json ?? '[]';
   $pending_workorders_json = $pending_workorders_json ?? '[]';
@@ -12,8 +11,14 @@
   $waste_todo_json = $waste_todo_json ?? '[]';
   $buildings_not_covered_json = $buildings_not_covered_json ?? '[]';
   $floors_not_covered_json = $floors_not_covered_json ?? '[]';
-  $travel_history = $travel_history ?? [];
   $dept_sections = $dept_sections ?? [];
+  $trip_summary = $trip_summary ?? [];
+  $figureLinks = static function (array $figures): void {
+      foreach ($figures as $f) {
+          echo '<a class="dash-figure" href="' . esc(site_url($f['url'])) . '"><strong data-sum="' . esc($f['key'], 'attr') . '">'
+              . esc((string) $f['value']) . '</strong><span>' . esc($f['label']) . '</span></a>';
+      }
+  };
 ?>
 
 <div class="groundworks-shell">
@@ -88,37 +93,18 @@
     <?php foreach ($dept_sections as $d): ?>
       <div class="panel-card dept-card">
         <a class="dept-card-head" href="<?= esc(site_url($d['url'])) ?>"><i class="bi <?= esc($d['icon'], 'attr') ?>"></i> <?= esc($d['title']) ?></a>
-        <?php $lastGroup = null; foreach ($d['links'] as $l): ?>
-          <?php if (!empty($l['group']) && $l['group'] !== $lastGroup): $lastGroup = $l['group']; ?>
-            <div class="dept-group"><?= esc($lastGroup) ?></div>
-          <?php endif; ?>
-          <a class="dept-link" href="<?= esc(site_url($l['url'])) ?>">
-            <span><i class="bi <?= esc($l['icon'], 'attr') ?>"></i> <?= esc($l['label']) ?></span>
-            <?php if ($l['count'] !== ''): ?><small><?= esc($l['count']) ?></small><?php endif; ?>
-          </a>
-        <?php endforeach; ?>
+        <div class="dash-figures"><?php $figureLinks($d['figures'] ?? []); ?></div>
       </div>
     <?php endforeach; ?>
   </section>
 
-  <div class="lower-grid">
-    <section class="panel-card alerts-panel" aria-label="Alerts">
+  <div class="dash-bottom">
+    <section class="panel-card trips-panel" aria-label="Trip tickets">
       <div class="panel-head">
-        <h2>Alerts</h2>
-        <p>Urgent items.</p>
+        <h2>Trip Tickets</h2>
+        <a class="overview-link" href="<?= esc(site_url('travel')) ?>">View all →</a>
       </div>
-      <div class="alert-list" id="alertsList">
-        <?php foreach ($alerts as $alert): ?>
-          <a class="alert-item" href="<?= esc(site_url($alert['url'] ?? '#')) ?>">
-            <span class="alert-icon <?= esc($alert['tone']) ?>"><i class="bi <?= esc($alert['icon']) ?>"></i></span>
-            <div class="alert-copy">
-              <div class="alert-title"><?= esc($alert['title']) ?></div>
-              <div class="alert-subtitle"><?= esc($alert['subtitle']) ?></div>
-            </div>
-            <div class="alert-time"><?= esc($alert['time']) ?></div>
-          </a>
-        <?php endforeach; ?>
-      </div>
+      <div class="dash-figures"><?php $figureLinks($trip_summary); ?></div>
     </section>
 
     <section class="panel-card activity-panel" aria-label="Recent activity">
@@ -137,55 +123,6 @@
       </div>
     </section>
   </div>
-
-  <section class="panel-card board-panel" aria-label="Travel history" style="margin-top:12px;">
-    <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <div>
-        <h2>Travel History</h2>
-        <p>Recent driver trip tickets — connected live to Vehicle Management &amp; Guard.</p>
-      </div>
-      <a class="overview-link" href="<?= esc(site_url('travel')) ?>">View all trip tickets →</a>
-    </div>
-    <?php if (empty($travel_history)): ?>
-      <div class="no-data">No trip tickets recorded yet.</div>
-    <?php else: ?>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Trip ID</th>
-              <th>Date</th>
-              <th>Requester</th>
-              <th>Destination</th>
-              <th>Driver</th>
-              <th>Vehicle</th>
-              <th>Tire Pressure</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="travelHistoryBody">
-            <?php foreach ($travel_history as $t): ?>
-              <?php $pill = match ($t['status']) {
-                'Approved', 'Completed' => 'green',
-                'Pending' => 'amber',
-                default => 'red',
-              }; ?>
-              <tr class="board-table-row" onclick="window.location='<?= esc(site_url('travel')) ?>'">
-                <td class="mono"><?= esc($t['trip_id']) ?></td>
-                <td><?= esc($t['date']) ?></td>
-                <td><?= esc($t['requester']) ?></td>
-                <td><?= esc($t['destination']) ?></td>
-                <td><?= esc($t['driver']) ?></td>
-                <td><?= esc($t['vehicle']) ?></td>
-                <td><?= esc($t['tire_pressure']) ?></td>
-                <td><span class="badge <?= $pill ?>"><?= esc($t['status']) ?></span></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-    <?php endif; ?>
-  </section>
 </div>
 
 <script>
@@ -204,9 +141,8 @@ window.FU_SELF_REFRESH = true; // this page refreshes its own data (layout live-
     buildingsNotCoveredList: <?= $buildings_not_covered_json ?>,
     floorsNotCoveredList: <?= $floors_not_covered_json ?>,
   };
-  let dashboardAlerts = <?= $alerts_json ?? '[]' ?>;
   let dashboardActivity = <?= $activity_json ?? '[]' ?>;
-  let dashboardTravelHistory = <?= $travel_history_json ?? '[]' ?>;
+  let dashboardFigures = <?= $figures_json ?? '{}' ?>;
 
   function esc(s) {
     const d = document.createElement('div');
@@ -287,21 +223,6 @@ window.FU_SELF_REFRESH = true; // this page refreshes its own data (layout live-
     });
   });
 
-  function renderAlerts() {
-    const list = document.getElementById('alertsList');
-    if (!list) return;
-    list.innerHTML = dashboardAlerts.map(a => `
-      <a class="alert-item" href="${esc(a.url)}">
-        <span class="alert-icon ${esc(a.tone)}"><i class="bi ${esc(a.icon)}"></i></span>
-        <div class="alert-copy">
-          <div class="alert-title">${esc(a.title)}</div>
-          <div class="alert-subtitle">${esc(a.subtitle)}</div>
-        </div>
-        <div class="alert-time">${esc(a.time)}</div>
-      </a>`).join('');
-  }
-  renderAlerts(); // fill the Alerts panel straight away (it used to stay empty until the first refresh)
-
   function renderActivity() {
     const list = document.getElementById('activityList');
     if (!list) return;
@@ -311,25 +232,30 @@ window.FU_SELF_REFRESH = true; // this page refreshes its own data (layout live-
         <span class="activity-tag">${esc(item.tag)}</span>
         <div class="activity-text">${esc(item.text)}</div>
       </div>`).join('');
+    fitActivity();
   }
 
-  function renderTravelHistory() {
-    const body = document.getElementById('travelHistoryBody');
-    // Not in the DOM if the page first loaded with zero trip tickets (the
-    // table itself isn't rendered then) — picks up on the next full reload.
-    if (!body) return;
-    const pillFor = status => (status === 'Approved' || status === 'Completed') ? 'green' : status === 'Pending' ? 'amber' : 'red';
-    body.innerHTML = dashboardTravelHistory.map(t => `
-      <tr class="board-table-row" onclick="window.location='<?= esc(site_url('travel')) ?>'">
-        <td class="mono">${esc(t.trip_id)}</td>
-        <td>${esc(t.date)}</td>
-        <td>${esc(t.requester)}</td>
-        <td>${esc(t.destination)}</td>
-        <td>${esc(t.driver)}</td>
-        <td>${esc(t.vehicle)}</td>
-        <td>${esc(t.tire_pressure)}</td>
-        <td><span class="badge ${pillFor(t.status)}">${esc(t.status)}</span></td>
-      </tr>`).join('');
+  // Shows only the entries that fit completely in the Recent Activity tile.
+  function fitActivity() {
+    const list = document.getElementById('activityList');
+    if (!list) return;
+    const items = Array.from(list.querySelectorAll('.activity-item'));
+    items.forEach(item => { item.style.display = ''; });
+    if (window.matchMedia('(max-width: 1099px)').matches) { // stacked layout: a short fixed list
+      items.slice(6).forEach(item => { item.style.display = 'none'; });
+      return;
+    }
+    const bottom = list.getBoundingClientRect().bottom;
+    items.filter((item, i) => i > 0 && item.getBoundingClientRect().bottom > bottom + 1)
+      .forEach(item => { item.style.display = 'none'; });
+  }
+  fitActivity();
+  window.addEventListener('resize', fitActivity);
+
+  function renderFigures() {
+    document.querySelectorAll('[data-sum]').forEach(el => {
+      if (dashboardFigures[el.dataset.sum] !== undefined) el.textContent = dashboardFigures[el.dataset.sum];
+    });
   }
 
   // Polls the same data Dashboard::index() renders with, as plain JSON
@@ -364,13 +290,11 @@ window.FU_SELF_REFRESH = true; // this page refreshes its own data (layout live-
         buildingsNotCoveredList: data.buildings_not_covered_json ? JSON.parse(data.buildings_not_covered_json) : kpiDetailLists.buildingsNotCoveredList,
         floorsNotCoveredList: data.floors_not_covered_json ? JSON.parse(data.floors_not_covered_json) : kpiDetailLists.floorsNotCoveredList,
       });
-      dashboardAlerts = data.alerts_json ? JSON.parse(data.alerts_json) : dashboardAlerts;
       dashboardActivity = data.activity_json ? JSON.parse(data.activity_json) : dashboardActivity;
-      dashboardTravelHistory = data.travel_history_json ? JSON.parse(data.travel_history_json) : dashboardTravelHistory;
+      dashboardFigures = data.figures_json ? JSON.parse(data.figures_json) : dashboardFigures;
 
-      renderAlerts();
       renderActivity();
-      renderTravelHistory();
+      renderFigures();
 
       // Only re-render an open detail panel — leave closed ones alone so
       // nothing pops open on its own mid-refresh.

@@ -158,14 +158,6 @@
         <i class="bi bi-building"></i>
         <select id="inventoryBuildingFilter" class="shift-floor-filter icon-select" onchange="filterInventoryByBuilding(this.value)">
           <option value="">All buildings</option>
-          <option>Admin Building</option>
-          <option>Library</option>
-          <option>Science Building</option>
-          <option>Gymnasium</option>
-          <option>Canteen</option>
-          <option>Engineering</option>
-          <option>CCS Building</option>
-          <option>Clinic</option>
         </select>
       </div>
     </div>
@@ -971,6 +963,7 @@ function refreshShiftFloorOptions() {
 function filterShiftsByFloor(floor) {
   shiftsFloorFilter = floor || null;
   renderShiftCards();
+  renderJanitorialSummary();
 }
 
 function renderShiftCards() {
@@ -1038,6 +1031,7 @@ function filterInventoryByStat(kind) {
 function filterInventoryByBuilding(building) {
   inventoryBuildingFilter = building || null;
   renderInventory();
+  renderJanitorialSummary();
 }
 
 // The 20-second live refresh used to rebuild these tables every time, which made the tick boxes flicker and
@@ -1050,7 +1044,21 @@ function setRowsHtml(el, html) {
   el.innerHTML = html;
 }
 
+// Lists the buildings the supplies are actually in, keeping the current choice.
+function refreshInventoryBuildingOptions() {
+  const select = document.getElementById('inventoryBuildingFilter');
+  if (!select) return;
+  const buildings = Array.from(new Set(inventoryItems.map(i => i.building).filter(Boolean))).sort();
+  if (select.dataset.list === buildings.join('|')) return; // unchanged: don't close an open dropdown
+  select.dataset.list = buildings.join('|');
+  const current = select.value;
+  select.innerHTML = '<option value="">All buildings</option>' + buildings.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  select.value = buildings.includes(current) ? current : '';
+  inventoryBuildingFilter = select.value || null;
+}
+
 function renderInventory() {
+  refreshInventoryBuildingOptions();
   const indexed = inventoryItems.map((item, i) => ({ item, i }));
   let list = inventoryFilter ? indexed.filter(({ item }) => inventoryStatus(item) === inventoryFilter) : indexed;
   if (inventoryBuildingFilter) list = list.filter(({ item }) => item.building === inventoryBuildingFilter);
@@ -1106,12 +1114,22 @@ function renderRefillLog() {
   }).join('');
 }
 
+// The cards follow the floor filter (zones and shifts) and the building filter (supplies).
 function renderJanitorialSummary() {
-  const totalZones = Object.keys(AREAS).length;
-  const activeShifts = janStaff.length;
-  const lowStock = inventoryItems.filter(item => inventoryStatus(item) === 'low').length;
-  const outOfStock = inventoryItems.filter(item => inventoryStatus(item) === 'out').length;
-  const pendingZones = zoneTotal - zoneCleaned;
+  const floorShifts = shiftsFloorFilter ? janStaff.filter(s => s.floor === shiftsFloorFilter) : janStaff;
+  const items = inventoryBuildingFilter ? inventoryItems.filter(item => item.building === inventoryBuildingFilter) : inventoryItems;
+  let totalZones = Object.keys(AREAS).length;
+  let cleanedLabel = zoneCleaned + '/' + zoneTotal;
+  if (shiftsFloorFilter) {
+    // A zone counts as cleaned once at least one of its shifts has finished every task.
+    const zones = {};
+    floorShifts.forEach(s => { zones[s.area] = zones[s.area] || (s.tasks > 0 && s.done === s.tasks); });
+    totalZones = Object.keys(zones).length;
+    cleanedLabel = Object.values(zones).filter(Boolean).length + '/' + totalZones;
+  }
+  const activeShifts = floorShifts.length;
+  const lowStock = items.filter(item => inventoryStatus(item) === 'low').length;
+  const outOfStock = items.filter(item => inventoryStatus(item) === 'out').length;
 
   document.getElementById('janitorialSummary').innerHTML = `
     <div class="stat-card stat-card-clickable" onclick="clearMapFilter();switchJanTab('janmap')" role="button" tabindex="0">
@@ -1127,7 +1145,7 @@ function renderJanitorialSummary() {
     <div class="stat-card stat-card-clickable" onclick="filterShiftsByStat('done')" role="button" tabindex="0">
       <span class="stat-icon tone-green"><i class="bi bi-check-circle-fill"></i></span>
       <h3>Janitorial Completion</h3>
-      <div class="value">${zoneCleaned}/${zoneTotal}</div>
+      <div class="value">${cleanedLabel}</div>
     </div>
     <div class="stat-card stat-card-clickable" onclick="filterInventoryByStat('low')" role="button" tabindex="0">
       <span class="stat-icon tone-gold"><i class="bi bi-box-seam-fill"></i></span>

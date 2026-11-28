@@ -428,6 +428,7 @@ class FacilitiesController extends BaseController
             'consumable_groups' => $consumableGroups,
             'active_stat' => $this->request->getGet('stat'),
             'stat_rows' => $statDetail[$this->request->getGet('stat')] ?? null,
+            'stat_detail' => $statDetail,
             'clean_state_json'  => $this->jsonForScript($cleanState),
             'clean_alerts_json' => $this->jsonForScript($cleanAlerts),
             'ac_alerts_json'    => $this->jsonForScript($acAlerts),

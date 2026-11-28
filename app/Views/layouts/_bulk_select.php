@@ -75,6 +75,15 @@ tbody tr:has(.bulk-check:checked) { background: rgba(128,0,0,.09) !important; }
       if (node.querySelectorAll('table').length !== 1) return null;   // a shared toolbar would be ambiguous
       var w = node.querySelector('.filter-menu-wrapper');
       if (w) return w;
+      // No filter button: still sit at the right end of the list's own toolbar (or heading), not on a row of its own.
+      var bar = node.querySelector(':scope > .table-toolbar, :scope > .rec-table-head');
+      if (bar) {
+        var right = bar.querySelector('.toolbar-right, .rec-table-actions');
+        if (!right) { right = document.createElement('div'); right.className = 'toolbar-right'; right.style.marginLeft = 'auto'; bar.appendChild(right); }
+        var host = document.createElement('div');
+        right.appendChild(host);
+        return host;
+      }
     }
     return null;
   }
@@ -150,7 +159,7 @@ tbody tr:has(.bulk-check:checked) { background: rgba(128,0,0,.09) !important; }
         var L = { archive: ['Archive selected', 'bi-archive-fill', false], restore: ['Restore selected', 'bi-arrow-counterclockwise', false], dispose: ['Dispose selected', 'bi-trash3', true], 'delete': ['Delete permanently', 'bi-trash3-fill', true] }[k];
         if (L) bar.appendChild(btn(L[0], L[1], L[2], function () { run(table, k, keyed, sel.length); }));
       });
-    } else if (urled.length) {
+    } else if (urled.length && !table.hasAttribute('data-bulk-no-remove')) { // e.g. Personnel: select and print only
       var verb = urled[0]._item.verb.toLowerCase();
       bar.appendChild(btn((verb === 'archive' ? 'Archive' : 'Delete') + ' selected', verb === 'archive' ? 'bi-archive-fill' : 'bi-trash3-fill', verb !== 'archive', function () { run(table, verb, urled, sel.length); }));
     }

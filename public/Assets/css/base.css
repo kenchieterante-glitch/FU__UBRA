@@ -3184,12 +3184,68 @@ table.gps-table tbody td .vehicle-cell {
 .ai-fab-messages { padding: 14px 16px; }
 
 
-/* Sidebar: Maintenance trades (Electrician, Plumber, ...) nested under Maintenance */
-.sidebar-nav .nav-sub-group > a { position: relative; }
-.sidebar-nav .nav-submenu a i.nav-sub-caret { display: inline-block; margin-left: auto; font-size: 11px; color: #6e6e7a; padding: 4px; border-radius: 6px; cursor: pointer; transition: transform .15s ease, color .15s; }
-.sidebar-nav .nav-submenu a i.nav-sub-caret:hover { background: rgba(255,255,255,.1); color: #fff; }
-.sidebar-nav .nav-sub-group.open > a i.nav-sub-caret { color: #fff; transform: rotate(180deg); }
-.sidebar-nav .nav-sub-items { display: none; flex-direction: column; gap: 2px; margin: 2px 0 4px 14px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.08); }
-.sidebar-nav .nav-sub-group.open .nav-sub-items { display: flex; }
-.sidebar-nav .nav-submenu .nav-sub-items a { min-height: 32px; padding: 6px 12px; font-size: 12px; }
-body.sidebar-collapsed .sidebar-nav .nav-sub-items, body.sidebar-collapsed .sidebar-nav .nav-sub-caret { display: none !important; }
+
+/* The summary card whose rows the list is currently narrowed to */
+.stat-card.is-active { border-color: #800000; box-shadow: 0 0 0 2px rgba(128, 0, 0, .25), var(--shadow); }
+
+/* Icon dropdown in a page toolbar, replacing a sidebar submenu (Personnel and Facilities Monitoring).
+   The real <select> lies invisibly over the icon, so clicking the icon opens the normal list. */
+.toolbar-category { position: relative; display: inline-flex; flex: 0 0 38px; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-subtle); color: var(--text); font-size: 16px; cursor: pointer; }
+/* same icon on every page, whatever the page styles its toolbar icons and labels like */
+.toolbar-category > i.bi { position: static; margin: 0; padding: 0; font-size: 16px; line-height: 1; color: inherit; transform: none; pointer-events: none; }
+.toolbar-category:hover, .toolbar-category:focus-within { border-color: var(--maroon); color: var(--maroon); box-shadow: 0 0 0 3px rgba(128, 0, 0, .08); }
+.toolbar-category select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 13px; cursor: pointer; }
+.toolbar-category option { color: #222; background: #fff; }
+.fe-toolbar-left { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.fe-toolbar-row .fe-toolbar-left .toolbar-search { flex: 0 1 300px; }
+
+/* "Three dots" menu in a table's Actions column (see layouts/_row_actions.php) */
+.ra-wrap { display: inline-block; }
+.ra-wrap > .ra-toggle { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); font-size: 17px; cursor: pointer; }
+.ra-wrap > .ra-toggle:hover, .ra-wrap > .ra-toggle[aria-expanded="true"] { background: var(--bg-subtle); border-color: var(--line); color: var(--maroon); }
+.ra-menu { display: none; position: fixed; z-index: 1200; flex-direction: column; gap: 2px; min-width: 180px; max-width: 320px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 10px 30px rgba(0, 0, 0, .18); text-align: left; }
+.ra-menu.open { display: flex; }
+.ra-menu form { display: contents !important; }
+.ra-wrap .ra-menu :is(button, a) { display: flex !important; align-items: center; justify-content: flex-start !important; gap: 10px; width: 100% !important; height: auto !important; min-height: 34px; margin: 0 !important; padding: 7px 10px !important; border: 0 !important; border-radius: 7px; background: none !important; box-shadow: none !important; color: var(--text) !important; font-size: 13px !important; font-weight: 500; line-height: 1.3; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ra-wrap .ra-menu :is(button, a):hover { background: var(--bg-subtle) !important; color: var(--maroon) !important; }
+.ra-wrap .ra-menu :is(button, a):disabled { opacity: .45; cursor: not-allowed; }
+.ra-wrap .ra-menu [data-ra-label]::after { content: attr(data-ra-label); }
+.ra-wrap .ra-menu :is(.delete, .btn-danger, .danger):hover { background: var(--red-bg) !important; color: var(--red) !important; }
+
+
+/* Equipment lists fit the page width: text wraps and columns sit closer, so there is no sideways scrolling */
+@media (min-width: 900px) {
+    .tools-table-scroll :is(#toolsTable, #borrowingTable) { width: 100%; min-width: 0; }
+    .tools-table-scroll :is(#toolsTable, #borrowingTable) :is(th, td) { padding: 11px 6px !important; white-space: normal !important; overflow-wrap: break-word; font-size: 12.5px; }
+    .tools-table-scroll :is(#toolsTable, #borrowingTable) th { font-size: 10.5px; letter-spacing: .2px; }
+    .tools-table-scroll :is(#toolsTable, #borrowingTable) :is(th, td):first-child { padding-left: 12px !important; }
+    .tools-table-scroll :is(#toolsTable, #borrowingTable) :is(.status-badge, .inv-badge) { min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: 10.5px; }
+    .tools-table-scroll #toolsTable .tool-name-cell { max-width: none; }
+}
+
+/* ── Pagination: one look everywhere (as in the Notification Center) ──
+   .tp-* = the shared table pager; .table-footer / .pg-* = Notifications and Report Center. */
+body :is(.tp-footer, .table-footer, .rec-table-footer) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin: 0; padding: .75rem 1.2rem; border-top: 1px solid var(--line); background: var(--bg-subtle); color: var(--text); font-size: .78rem; }
+body .tp-footer.tp-off { display: none; }
+body :is(.tp-pages, .pagination, .rec-pagination) { display: flex; align-items: center; gap: .35rem; margin: 0; }
+body :is(.tp-btn, .pg-btn) { min-width: 0; height: auto; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font-size: .75rem; line-height: normal; cursor: pointer; transition: all .15s; }
+body :is(.tp-btn, .pg-btn):hover:not(.active):not(:disabled) { border-color: var(--maroon); color: var(--maroon); }
+body :is(.tp-btn, .pg-btn).active { border-color: var(--maroon); background: var(--maroon); color: #fff; }
+body :is(.tp-btn, .pg-btn):disabled { opacity: .4; cursor: not-allowed; }
+body :is(.tp-gap, .pg-ellipsis) { padding: 0 .2rem; color: var(--text); }
+/* keep "Next" clear of the round assistant button in the bottom-right corner */
+body :is(.tp-footer, .rec-table-footer) { padding-right: 84px; }
+
+
+/* Same place for the section icon and search bar on every page: left edge of the list's toolbar */
+.page-content :is(.gps-body, .travel-body) .table-panel { padding: 0; border-radius: 12px; }
+.rec-filter-fields .fe-toolbar-left { flex: 0 0 auto; }
+
+/* Vehicle List fits the page width, so Availability and Actions stay in view */
+@media (min-width: 900px) {
+    #vehiclesTable { width: 100%; min-width: 0; }
+    #vehiclesTable :is(th, td) { padding: 11px 6px !important; white-space: normal !important; overflow-wrap: break-word; font-size: 12.5px; }
+    #vehiclesTable th { font-size: 10.5px; letter-spacing: .2px; }
+    #vehiclesTable :is(th, td):first-child { padding-left: 12px !important; }
+    #vehiclesTable :is(.status-badge, .gps-badge, .avail-badge) { min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: 10.5px; }
+}

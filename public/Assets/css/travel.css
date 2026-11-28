@@ -1101,3 +1101,18 @@
     padding: .4rem;
 }
 
+
+/* Nothing cut off on narrower screens: text wraps instead of ending in "…", and Status gets more room */
+.travel-table th:nth-child(1), .travel-table td:nth-child(1) { width: 13%; }
+.travel-table th:nth-child(2), .travel-table td:nth-child(2) { width: 12%; }
+.travel-table th:nth-child(3), .travel-table td:nth-child(3) { width: 13%; }
+.travel-table th:nth-child(4), .travel-table td:nth-child(4) { width: 13%; }
+.travel-table th:nth-child(5), .travel-table td:nth-child(5) { width: 13%; }
+.travel-table th:nth-child(6), .travel-table td:nth-child(6) { width: 18%; }
+.travel-table th:nth-child(7), .travel-table td:nth-child(7) { width: 11%; }
+.travel-table th:nth-child(8), .travel-table td:nth-child(8) { width: 7%; }
+#travelTable thead th, #travelTable tbody td { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; padding-left: 6px; padding-right: 6px; }
+#travelTable thead th:first-child, #travelTable tbody td:first-child { padding-left: 12px; }
+#travelTable :is(.trip-id, .req-name, .req-dept, .destination-cell, .purpose-cell, .staff-badge, .status-badge, .time-range) { white-space: normal; overflow: visible; text-overflow: clip; max-width: 100%; }
+#travelTable .status-badge { padding-left: 7px; padding-right: 7px; font-size: 10.5px; white-space: nowrap; }
+#travelTable .staff-badge { height: auto; font-size: 11px; line-height: 1.35; }

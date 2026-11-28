@@ -40,27 +40,27 @@
 
     <!-- ── SUMMARY CARDS ────────────────────────────────────────── -->
     <div class="stat-cards">
-        <div class="stat-card stat-card-clickable" onclick="filterGpsByStat('total')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-card="total" onclick="filterGpsByStat('total')" role="button" tabindex="0">
             <span class="stat-icon tone-maroon"><i class="bi bi-truck"></i></span>
             <h3>Total Vehicles</h3>
             <div class="value"><?= $total ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" onclick="filterGpsByStat('online')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-card="online" onclick="filterGpsByStat('online')" role="button" tabindex="0">
             <span class="stat-icon tone-green"><i class="bi bi-reception-4"></i></span>
             <h3>GPS Online</h3>
             <div class="value"><?= $online_count ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" onclick="filterGpsByStat('offline')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-card="offline" onclick="filterGpsByStat('offline')" role="button" tabindex="0">
             <span class="stat-icon tone-neutral"><i class="bi bi-broadcast"></i></span>
             <h3>GPS Offline</h3>
             <div class="value"><?= $offline_count ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" onclick="filterGpsByStat('transit')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-card="transit" onclick="filterGpsByStat('transit')" role="button" tabindex="0">
             <span class="stat-icon tone-gold"><i class="bi bi-signpost-split"></i></span>
             <h3>In Transit</h3>
             <div class="value"><?= $transit_count ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" onclick="filterGpsByStat('maintenance')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-card="maintenance" onclick="filterGpsByStat('maintenance')" role="button" tabindex="0">
             <span class="stat-icon tone-red"><i class="bi bi-wrench-adjustable"></i></span>
             <h3>Under Maintenance</h3>
             <div class="value"><?= $maint_count ?></div>
@@ -85,12 +85,14 @@
         <!-- Fleet Table -->
         <div class="table-panel">
             <div class="table-toolbar">
-                <h2 class="panel-title">Fleet GPS Status</h2>
-                <div class="toolbar-right">
+                <div class="toolbar-left">
+                  <?= view('Vehicles/_section_menu', ['title' => $title ?? null]) ?>
                     <div class="toolbar-search">
                       <input type="text" id="searchInput" class="search-box" placeholder="Search plate / driver..." oninput="filterTable()">
                       <i class="bi bi-search search-icon"></i>
                     </div>
+                </div>
+                <div class="toolbar-right">
                     <div class="filter-menu-wrapper">
                       <button type="button" class="filter-btn" onclick="toggleGpsFilterMenu()" aria-label="Open filters">
                         <i class="bi bi-funnel"></i>
@@ -1001,20 +1003,28 @@ function refreshFleetMap(fitToPins) {
 }
 
 // ── Table filter ───────────────────────────────────────────────
+let gpsCard = ''; // the summary card clicked, if any
+
 function filterTable() {
     const gps   = document.getElementById('statusFilter').value.toLowerCase();
     const avail = document.getElementById('availFilter').value.toLowerCase();
     const term  = document.getElementById('searchInput').value.toLowerCase();
 
-    document.querySelectorAll('#gpsTable tbody .fleet-row').forEach(row => {
-        const rowGps   = row.dataset.gps.toLowerCase();
-        const rowAvail = row.dataset.avail.toLowerCase();
-        const rowSearch= row.dataset.search;
-        const show =
-            (!gps   || rowGps   === gps)   &&
-            (!avail || rowAvail === avail) &&
-            (!term  || rowSearch.includes(term));
-        row.style.display = show ? '' : 'none';
+    fuStatCards({
+        rows: document.querySelectorAll('#gpsTable tbody .fleet-row'),
+        inScope: row =>
+            (!gps   || row.dataset.gps.toLowerCase()   === gps)   &&
+            (!avail || row.dataset.avail.toLowerCase() === avail) &&
+            (!term  || row.dataset.search.includes(term)),
+        tests: {
+            total: null,
+            online: row => row.dataset.gps === 'Online',
+            offline: row => row.dataset.gps !== 'Online',
+            transit: row => row.dataset.avail === 'In Use',
+            maintenance: row => row.dataset.avail === 'Maintenance',
+        },
+        selected: gpsCard,
+        show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
     });
 }
 
@@ -1023,19 +1033,9 @@ function toggleGpsFilterMenu() {
     popup.classList.toggle('visible');
 }
 
-// Stat cards act as quick filters into the fleet table below — same as
-// Vehicle Management / Equipment Management: the cards stay right where they
-// are, the table just filters in place.
+// Clicking a summary card narrows the fleet table to that card; the search box and filters stay applied.
 function filterGpsByStat(kind) {
-    document.getElementById('statusFilter').value = '';
-    document.getElementById('availFilter').value = '';
-    document.getElementById('searchInput').value = '';
-
-    if (kind === 'online')      document.getElementById('statusFilter').value = 'Online';
-    if (kind === 'offline')     document.getElementById('statusFilter').value = 'Offline';
-    if (kind === 'transit')     document.getElementById('availFilter').value = 'In Use';
-    if (kind === 'maintenance') document.getElementById('availFilter').value = 'Maintenance';
-
+    gpsCard = fuPickCard(gpsCard, kind, 'total');
     filterTable();
 }
 

@@ -20,8 +20,9 @@ $jobOrders = $jobOrders ?? [];
 // Only Drivers actually have a vehicle — every other category (Janitors,
 // Carpentries Shop, Maintenance, Construction Workers, Job Order Personnel)
 // shares $showStatusTabs for its status-tab UI, but should still say
-// "Assigned Task" like the main Personnel list does.
-$taskLabel = ($title === 'Drivers') ? 'Vehicle In Use' : 'Assigned Task';
+// "Description" like the main Personnel list does.
+$taskLabel = ($title === 'Drivers') ? 'Vehicle In Use' : 'Description';
+$taskEmpty = ($title === 'Drivers') ? 'No current assignment' : 'No description';
 ?>
 
 <div class="page-header">
@@ -64,7 +65,7 @@ $personnelStatCards = [
   </button>
   <div class="stat-carousel-track" id="personnelStatCarouselTrack">
     <?php foreach ($personnelStatCards as $card): ?>
-      <div class="stat-card stat-card-clickable" onclick="<?= esc($card['onclick'], 'attr') ?>" role="button" tabindex="0">
+      <div class="stat-card stat-card-clickable" data-card="<?= esc(explode("'", $card['onclick'])[1], 'attr') ?>" onclick="<?= esc($card['onclick'], 'attr') ?>" role="button" tabindex="0">
         <span class="stat-icon <?= esc($card['tone'], 'attr') ?>"><i class="bi <?= esc($card['icon'], 'attr') ?>"></i></span>
         <h3><?= esc($card['label']) ?></h3>
         <div class="value"><?= esc((string) $card['value']) ?></div>
@@ -78,6 +79,23 @@ $personnelStatCards = [
 <div class="table-card">
   <div class="table-toolbar">
   <div class="toolbar-left">
+    <?php
+      // Category dropdown (replaces the old sidebar submenu). Only the categories this role may open.
+      $categoryMenu = \App\Libraries\PersonnelScope::menuFor((string) session()->get('role'));
+      $currentPath  = trim(uri_string(), '/');
+    ?>
+    <?php $categoryNow = 'Category: ' . ($categoryMenu[$currentPath]['label'] ?? $title); ?>
+    <label class="toolbar-category" for="personnelCategory" title="<?= esc($categoryNow, 'attr') ?>">
+      <i class="bi bi-grid" aria-hidden="true"></i>
+      <select id="personnelCategory" aria-label="Category" onchange="if (this.value) window.location.href = this.value">
+        <?php if (!isset($categoryMenu[$currentPath])): /* e.g. the Job Order Personnel page */ ?>
+          <option value="" selected><?= esc($title) ?></option>
+        <?php endif; ?>
+        <?php foreach ($categoryMenu as $path => $item): ?>
+          <option value="<?= esc(base_url($path), 'attr') ?>" <?= $path === $currentPath ? 'selected' : '' ?>><?= $item['sub'] ? '&nbsp;&nbsp;&nbsp;&nbsp;&ndash; ' : '' ?><?= esc($item['label']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </label>
     <div class="toolbar-search">
       <input type="text" id="personnelSearch" class="search-box" placeholder="Search personnel..." oninput="filterPersonnelTable()">
       <i class="bi bi-search search-icon"></i>
@@ -138,7 +156,7 @@ $personnelStatCards = [
 </div>
 
 <div class="personnel-table-scroll personnel-list-scroll">
-<table id="personnelTable" class="data-table">
+<table id="personnelTable" class="data-table" data-bulk-no-remove>
   <thead>
     <tr>
       <th>Name</th>
@@ -184,7 +202,7 @@ $personnelStatCards = [
           <td><?= esc($p['emp_id']) ?></td>
           <td><?= esc($departmentName) ?></td>
           <td><span class="status-badge <?= $isJobOrder ? 'status-pending' : 'status-active' ?>"><?= $isJobOrder ? 'Job Order' : 'Regular' ?></span></td>
-          <td><?= esc($p['assigned_task'] ?? 'No current assignment') ?></td>
+          <td><?= esc(($p['assigned_task'] ?? '') ?: $taskEmpty) ?></td>
           <td><span class="status-badge status-<?= esc($statusClass) ?>"><?= esc($statusValue) ?></span></td>
           <td>
             <div class="action-buttons" onclick="event.stopPropagation()">
@@ -402,7 +420,7 @@ function renderPersonnelDetail(p) {
     : `<tr><td colspan="4">No past assignments recorded yet.</td></tr>`;
 
   const docRows = p.documents.length
-    ? p.documents.map(d => `<tr><td>${esc(d.type)}</td><td>${esc(d.status)}</td><td>${esc(d.expiry)}</td></tr>`).join('')
+    ? p.documents.map(d => `<tr><td>${esc(d.type)}</td><td>${esc(d.expiry)}</td><td>${esc(d.status)}</td></tr>`).join('')
     : `<tr><td colspan="3">No documents on file yet.</td></tr>`;
 
   document.getElementById('pdBody').innerHTML = `
@@ -416,7 +434,7 @@ function renderPersonnelDetail(p) {
         <div class="detail-row"><span>Status</span><strong>${esc(p.status)}</strong></div>
         <div class="detail-row"><span>Email</span><strong>${esc(p.email)}</strong></div>
         <div class="detail-row"><span>Contact Number</span><strong>${esc(p.contactNumber)}</strong></div>
-        <div class="detail-row"><span>Current Task</span><strong>${esc(p.assignedTask)}</strong></div>
+        <div class="detail-row"><span>Description</span><strong>${esc(p.assignedTask)}</strong></div>
       </div>
     </div>
 
@@ -439,7 +457,7 @@ function renderPersonnelDetail(p) {
       <div class="detail-section-title">Documents — ${esc(p.documentCompleteness)}</div>
       <div class="history-table-wrap">
         <table class="history-table">
-          <thead><tr><th>Type</th><th>Status</th><th>Expiry</th></tr></thead>
+          <thead><tr><th>Type</th><th>Expiry</th><th>Status</th></tr></thead>
           <tbody>${docRows}</tbody>
         </table>
       </div>
@@ -456,22 +474,29 @@ const personnelLookup = <?= json_encode(array_values(array_filter(array_map(func
   return !empty($person['emp_id']);
 })), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
+let personnelCard = ''; // the summary card clicked, if any
+
 function filterPersonnelTable() {
   const searchValue = document.getElementById('personnelSearch').value.toLowerCase().trim();
   const departmentValue = document.getElementById('personnelDepartment').value.toLowerCase().trim();
   const statusValue = document.getElementById('personnelStatus').value.toLowerCase().trim();
-  const rows = document.querySelectorAll('#personnelTable tbody tr[data-search]');
+  const category = key => row => row.dataset.category === key;
+  const status = key => row => (row.dataset.status || '').trim() === key;
 
-  rows.forEach(row => {
-    const rowText = (row.dataset.search || '').toLowerCase().trim();
-    const departmentCell = (row.dataset.department || '').toLowerCase().trim();
-    const statusCell = (row.dataset.status || '').toLowerCase().trim();
-
-    const matchesSearch = !searchValue || rowText.includes(searchValue);
-    const matchesDepartment = !departmentValue || departmentCell === departmentValue;
-    const matchesStatus = !statusValue || statusCell === statusValue;
-
-    row.style.display = (matchesSearch && matchesDepartment && matchesStatus) ? '' : 'none';
+  fuStatCards({
+    rows: document.querySelectorAll('#personnelTable tbody tr[data-search]'),
+    inScope: row => (!searchValue || (row.dataset.search || '').toLowerCase().includes(searchValue))
+      && (!departmentValue || (row.dataset.department || '').toLowerCase().trim() === departmentValue)
+      && (!statusValue || (row.dataset.status || '').toLowerCase().trim() === statusValue),
+    tests: {
+      total: null,
+      drivers: category('drivers'), janitors: category('janitors'), carpentries: category('carpentries'),
+      maintenance: category('maintenance'), construction: category('construction'), security: category('security'),
+      joborder: row => row.dataset.joborder === '1',
+      Active: status('active'), 'On Leave': status('on leave'),
+    },
+    selected: personnelCard,
+    show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
   });
 }
 
@@ -523,29 +548,10 @@ function applyPersonnelSort(value) {
   rows.forEach(row => tbody.appendChild(row));
 }
 
-// Stat cards act as quick filters into the table below — same as Vehicle
-// Management: the cards stay right where they are, the table just filters
-// in place, no navigating to a separate page and no "Back to Overview" bar.
+// Clicking a summary card narrows the table to that card; the search box and filters stay applied.
 function filterPersonnelByStat(kind) {
-  document.getElementById('personnelSearch').value = '';
-  document.getElementById('personnelDepartment').value = '';
-  document.getElementById('personnelStatus').value = '';
-
-  if (kind === 'total') {
-    filterPersonnelTable();
-  } else if (kind === 'Active' || kind === 'On Leave') {
-    document.getElementById('personnelStatus').value = kind;
-    filterPersonnelTable();
-  } else if (kind === 'joborder') {
-    document.querySelectorAll('#personnelTable tbody tr[data-search]').forEach(row => {
-      row.style.display = row.dataset.joborder === '1' ? '' : 'none';
-    });
-  } else {
-    // drivers / janitors / carpentries / maintenance / construction / security
-    document.querySelectorAll('#personnelTable tbody tr[data-search]').forEach(row => {
-      row.style.display = row.dataset.category === kind ? '' : 'none';
-    });
-  }
+  personnelCard = fuPickCard(personnelCard, kind, 'total');
+  filterPersonnelTable();
 }
 
 // Status cards are back to a single-row carousel — but static this time,

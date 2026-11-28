@@ -27,22 +27,22 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
 </div>
 
 <div class="stat-cards">
-  <div class="stat-card stat-card-clickable" onclick="filterVehiclesByStat('')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="total" onclick="filterVehiclesByStat('')" role="button" tabindex="0">
     <span class="stat-icon tone-maroon"><i class="bi bi-truck"></i></span>
     <h3>Total Vehicles</h3>
     <div class="value" id="statTotalVehicles"><?= (int) $total_vehicles ?></div>
   </div>
-  <div class="stat-card stat-card-clickable" onclick="filterVehiclesByStat('available')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="available" onclick="filterVehiclesByStat('available')" role="button" tabindex="0">
     <span class="stat-icon tone-green"><i class="bi bi-check-circle-fill"></i></span>
     <h3>Available</h3>
     <div class="value" id="statAvailableVehicles"><?= (int) $available_vehicles ?></div>
   </div>
-  <div class="stat-card stat-card-clickable" onclick="filterVehiclesByStat('inuse')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="inuse" onclick="filterVehiclesByStat('inuse')" role="button" tabindex="0">
     <span class="stat-icon tone-neutral"><i class="bi bi-signpost-2"></i></span>
     <h3>In Use</h3>
     <div class="value" id="statInUseVehicles"><?= (int) $inuse_vehicles ?></div>
   </div>
-  <div class="stat-card stat-card-clickable" onclick="filterVehiclesByStat('maintenance')" role="button" tabindex="0">
+  <div class="stat-card stat-card-clickable" data-card="maintenance" onclick="filterVehiclesByStat('maintenance')" role="button" tabindex="0">
     <span class="stat-icon tone-red"><i class="bi bi-wrench-adjustable"></i></span>
     <h3>Needs Maintenance</h3>
     <div class="value" id="statMaintenanceVehicles"><?= count(array_filter($vehicles, fn($v) => $v['inspection_status'] == 'Expired' || $v['availability'] == 'Maintenance')) ?></div>
@@ -52,6 +52,7 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
 <div class="table-card">
   <div class="table-toolbar">
     <div class="toolbar-left">
+      <?= view('Vehicles/_section_menu', ['title' => $title ?? null]) ?>
       <div class="toolbar-search">
         <input type="text" id="vehiclesSearch" class="search-box" placeholder="Search vehicles…" title="Search by vehicle, plate, driver, or department" oninput="filterVehiclesTable()">
         <i class="bi bi-search search-icon"></i>
@@ -101,8 +102,8 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
                 <div class="dd-select-option" data-value="3-desc" role="option">Driver (Z&ndash;A)</div>
                 <div class="dd-select-option" data-value="5-asc" role="option">GPS Status (A&ndash;Z)</div>
                 <div class="dd-select-option" data-value="5-desc" role="option">GPS Status (Z&ndash;A)</div>
-                <div class="dd-select-option" data-value="7-asc" role="option">Availability (A&ndash;Z)</div>
-                <div class="dd-select-option" data-value="7-desc" role="option">Availability (Z&ndash;A)</div>
+                <div class="dd-select-option" data-value="8-asc" role="option">Availability (A&ndash;Z)</div>
+                <div class="dd-select-option" data-value="8-desc" role="option">Availability (Z&ndash;A)</div>
               </div>
             </div>
           </div>
@@ -122,8 +123,8 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
       <th>Department</th>
       <th>GPS Status</th>
       <th>Inspection</th>
-      <th>Availability</th>
       <th>Predicted Fuel Need</th>
+      <th>Availability</th>
       <th>Actions</th>
     </tr>
   </thead>
@@ -207,11 +208,16 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
           </select>
         </div>
         <div class="edit-field">
+          <label>GPS Device ID</label>
+          <input type="text" name="gps_device_id" id="vdEditGpsDevice" oninput="syncGpsStatusField('vdEditGpsDevice', 'vdEditGps', 'vdGpsHint')" maxlength="50" pattern="\s*[A-Za-z0-9_\-]*\s*" title="Letters, numbers, dashes and underscores only" placeholder="Blank if no tracker">
+        </div>
+        <div class="edit-field">
           <label>GPS Status</label>
           <select name="gps_status" id="vdEditGps">
             <option>Online</option>
             <option>Offline</option>
           </select>
+          <small id="vdGpsHint" style="display:none; opacity:.7;">Set automatically by the tracker.</small>
         </div>
         <div class="edit-field">
           <label>Inspection Status</label>
@@ -286,6 +292,7 @@ function openVehicleDetail(id) {
         <div class="detail-row"><span>Department</span><strong>${esc(v.department)}</strong></div>
         <div class="detail-row"><span>Type</span><strong>${esc(v.type)}</strong></div>
         <div class="detail-row"><span>Tire Pressure</span><strong>${esc(v.tirePressure)}</strong></div>
+        <div class="detail-row"><span>GPS Device ID</span><strong>${esc(v.gpsDeviceId || 'Not assigned')}</strong></div>
         <div class="detail-row"><span>GPS Status</span><strong>${esc(v.gpsStatus)}</strong></div>
         <div class="detail-row"><span>Inspection</span><strong>${esc(v.inspection)}</strong></div>
         <div class="detail-row"><span>Availability</span><strong>${esc(v.availability)}</strong></div>
@@ -329,6 +336,16 @@ function closeVehicleDetail() {
   document.body.style.overflow = '';
 }
 
+// A vehicle with a tracker gets its GPS status from the GPS server, so the
+// dropdown is locked. Removing the ID unlocks it, starting at Offline.
+function syncGpsStatusField(inputId, selectId, hintId) {
+  const select = document.getElementById(selectId);
+  const tracked = document.getElementById(inputId).value.trim() !== '';
+  if (select.disabled && !tracked) select.value = 'Offline';
+  select.disabled = tracked;
+  document.getElementById(hintId).style.display = tracked ? 'block' : 'none';
+}
+
 // Swaps the view (#vdBody) and edit (#vdEditForm) content in place inside
 // the same popup — same modal element, same size — instead of closing this
 // one and opening a separate, differently-sized Edit modal.
@@ -348,7 +365,9 @@ function toggleVehicleEditMode(editing) {
     document.getElementById('vdEditType').value = v.type;
     document.getElementById('vdEditDriver').value = v.driverId ?? '';
     document.getElementById('vdEditDept').value = v.departmentId ?? '';
+    document.getElementById('vdEditGpsDevice').value = v.gpsDeviceId ?? '';
     document.getElementById('vdEditGps').value = v.gpsStatus;
+    syncGpsStatusField('vdEditGpsDevice', 'vdEditGps', 'vdGpsHint');
     document.getElementById('vdEditInspection').value = v.inspection;
     document.getElementById('vdEditAvailability').value = v.availability;
 
@@ -370,18 +389,27 @@ function openFuelLogModal(vehicleId, vehicleName) {
   document.getElementById('fuelLogModal').style.display = 'flex';
 }
 
+let vehiclesCard = ''; // the summary card clicked, if any
+
 function filterVehiclesTable() {
   const search = document.getElementById('vehiclesSearch').value.toLowerCase();
-  const type = document.getElementById('vehiclesType').value.toLowerCase();
+  const type = document.getElementById('vehiclesType').value.toLowerCase().trim();
   const availability = document.getElementById('vehiclesAvailability').value.toLowerCase();
-  document.querySelectorAll('#vehiclesTable tbody tr').forEach(row => {
-    const text = row.innerText.toLowerCase();
-    const typeText = row.children[2].innerText.toLowerCase();
-    const availabilityText = row.children[7].innerText.toLowerCase();
-    const matches = text.includes(search)
-      && (!type || typeText === type)
-      && (!availability || availabilityText === availability);
-    row.style.display = matches ? '' : 'none';
+  const cell = (row, i) => (row.children[i]?.textContent ?? '').trim().toLowerCase();
+
+  fuStatCards({
+    rows: document.querySelectorAll('#vehiclesTable tbody tr.vehicle-row'),
+    inScope: row => row.textContent.toLowerCase().includes(search)
+      && (!type || cell(row, 2) === type)
+      && (!availability || cell(row, 8) === availability),
+    tests: {
+      total: null,
+      available: row => cell(row, 8) === 'available',
+      inuse: row => cell(row, 8) === 'in use',
+      maintenance: row => cell(row, 6) === 'expired' || cell(row, 8) === 'maintenance',
+    },
+    selected: vehiclesCard,
+    show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
   });
 }
 
@@ -433,28 +461,10 @@ document.addEventListener('click', e => {
   }
 });
 
-// Stat cards act as quick filters into the table below.
+// Clicking a summary card narrows the table to that card; the search box and filters stay applied.
 function filterVehiclesByStat(kind) {
-  document.getElementById('vehiclesSearch').value = '';
-  document.getElementById('vehiclesType').value = '';
-  document.getElementById('vehiclesAvailability').value = '';
-
-  if (kind === 'available') document.getElementById('vehiclesAvailability').value = 'Available';
-  if (kind === 'inuse')     document.getElementById('vehiclesAvailability').value = 'In Use';
-
-  if (kind === 'maintenance') {
-    // "Needs Maintenance" combines two different columns (Inspection = Expired
-    // OR Availability = Maintenance), so it can't be expressed as a single
-    // dropdown value — filter rows directly instead.
-    document.querySelectorAll('#vehiclesTable tbody tr').forEach(row => {
-      const inspectionText = row.children[6]?.innerText.toLowerCase() ?? '';
-      const availabilityText = row.children[7]?.innerText.toLowerCase() ?? '';
-      const matches = inspectionText === 'expired' || availabilityText === 'maintenance';
-      row.style.display = matches ? '' : 'none';
-    });
-  } else {
-    filterVehiclesTable();
-  }
+  vehiclesCard = fuPickCard(vehiclesCard, kind || 'total', 'total');
+  filterVehiclesTable();
 }
 
 document.querySelectorAll('.stat-card-clickable').forEach(card => {
@@ -485,6 +495,7 @@ if (vehiclesUrlEdit) {
 // the detail/edit/fuel-log popups alone if one is open — only the table
 // and stat cards update live.
 async function refreshVehicles() {
+  if (document.querySelector('.ra-menu.open')) return; // an actions menu is open: don't redraw the row under it
   if (document.getElementById('vehicleDetailModal')?.style.display === 'flex') return;
   if (document.getElementById('fuelLogModal')?.style.display === 'flex') return;
   if (document.querySelector('#vehiclesTableBody .bulk-check:checked') || document.querySelector('table.bulk-mode')) return; // rows are ticked: don't redraw the table under the user
@@ -504,19 +515,10 @@ async function refreshVehicles() {
     }
     vehicleDetails = data.vehicle_details_json ? JSON.parse(data.vehicle_details_json) : vehicleDetails;
 
-    const maintenanceCount = (data.vehicles || []).filter(v => v.inspection_status === 'Expired' || v.availability === 'Maintenance').length;
-    const setStat = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    setStat('statTotalVehicles', data.total_vehicles ?? 0);
-    setStat('statAvailableVehicles', data.available_vehicles ?? 0);
-    setStat('statInUseVehicles', data.inuse_vehicles ?? 0);
-    setStat('statMaintenanceVehicles', maintenanceCount);
-
     // Re-apply whatever search/type/availability filter and sort the user
     // currently has set — fresh rows would otherwise show unfiltered.
-    if (vehicleRowsChanged) {
-      filterVehiclesTable();
-      applyVehiclesSort();
-    }
+    filterVehiclesTable(); // also recounts the summary cards
+    if (vehicleRowsChanged) applyVehiclesSort();
   } catch (e) {
     // Silent — a missed refresh just tries again next interval.
   }
@@ -551,11 +553,14 @@ setInterval(refreshVehicles, 20000);
           <option value="<?= $d['id'] ?>"><?= esc($d['name']) ?></option>
         <?php endforeach; ?>
       </select>
+      <label>GPS Device ID</label>
+      <input type="text" name="gps_device_id" id="addGpsDevice" oninput="syncGpsStatusField('addGpsDevice', 'addGpsStatus', 'addGpsHint')" maxlength="50" pattern="\s*[A-Za-z0-9_\-]*\s*" title="Letters, numbers, dashes and underscores only" placeholder="Tracker ID in Traccar (optional)">
       <label>GPS Status</label>
-      <select name="gps_status">
+      <select name="gps_status" id="addGpsStatus">
         <option>Online</option>
         <option selected>Offline</option>
       </select>
+      <small id="addGpsHint" style="display:none; opacity:.7;">Set automatically by the tracker.</small>
       <label>Inspection Status</label>
       <select name="inspection_status">
         <option>Completed</option>

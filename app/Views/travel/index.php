@@ -30,22 +30,22 @@
 
     <!-- ── CATEGORY TABS ────────────────────────────────────────── -->
     <div class="stat-cards" id="tripTabs">
-        <div class="stat-card stat-card-clickable" data-tab="requests" onclick="switchTripTab('requests')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-tab="requests" data-card="requests" onclick="switchTripTab('requests')" role="button" tabindex="0">
             <span class="stat-icon tone-maroon"><i class="bi bi-inbox-fill"></i></span>
             <h3>Trip requests</h3>
             <div class="value"><?= count($trips ?? []) ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" data-tab="pending" onclick="switchTripTab('pending')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-tab="pending" data-card="pending" onclick="switchTripTab('pending')" role="button" tabindex="0">
             <span class="stat-icon tone-gold"><i class="bi bi-hourglass-split"></i></span>
             <h3>Pending trips</h3>
             <div class="value"><?= $pending_count ?? 0 ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" data-tab="today" onclick="switchTripTab('today')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-tab="today" data-card="today" onclick="switchTripTab('today')" role="button" tabindex="0">
             <span class="stat-icon tone-blue"><i class="bi bi-calendar-day"></i></span>
             <h3>Today's trips</h3>
             <div class="value"><?= $today_count ?? 0 ?></div>
         </div>
-        <div class="stat-card stat-card-clickable" data-tab="completed" onclick="switchTripTab('completed')" role="button" tabindex="0">
+        <div class="stat-card stat-card-clickable" data-tab="completed" data-card="completed" onclick="switchTripTab('completed')" role="button" tabindex="0">
             <span class="stat-icon tone-green"><i class="bi bi-check-circle-fill"></i></span>
             <h3>Completed trips</h3>
             <div class="value"><?= $completed_count ?? 0 ?></div>
@@ -58,10 +58,48 @@
         <div class="table-panel">
             <div class="table-toolbar">
                 <div class="toolbar-left">
+                  <?= view('Vehicles/_section_menu', ['title' => $title ?? null]) ?>
                     <div class="toolbar-search">
                       <input type="text" id="searchInput" class="search-box" placeholder="Search trips…" title="Search by requester or destination" oninput="filterTable()">
                       <i class="bi bi-search search-icon"></i>
                     </div>
+                </div>
+                <div class="toolbar-right">
+                  <div class="filter-menu-wrapper">
+                    <button type="button" class="filter-btn" onclick="toggleTripFilterMenu()" aria-label="Open filters">
+                      <i class="bi bi-funnel"></i>
+                    </button>
+                    <div class="filter-popup" id="tripFilterPopup">
+                      <div class="filter-popup-title">Filter</div>
+                      <div class="filter-row">
+                        <label for="tripStatus">Status</label>
+                        <select id="tripStatus" onchange="filterTable()">
+                          <option value="">All Statuses</option>
+                          <?php foreach (['Submitted', 'Reviewed', 'Approved', 'In Transit', 'Completed', 'Rejected', 'Cancelled'] as $status): ?>
+                            <option value="<?= esc($status, 'attr') ?>"><?= esc($status) ?></option>
+                          <?php endforeach; ?>
+                        </select>
+                      </div>
+                      <div class="filter-row">
+                        <label id="tripSortLabel">Sort By</label>
+                        <div class="dd-select" id="tripSortDD" data-onchange="applyTripSort">
+                          <button type="button" class="dd-select-trigger" onclick="toggleDDSelect('tripSortDD')" aria-haspopup="listbox" aria-expanded="false">
+                            <span class="dd-select-value">Default</span>
+                            <i class="bi bi-chevron-down"></i>
+                          </button>
+                          <div class="dd-select-menu" role="listbox">
+                              <div class="dd-select-option selected" data-value="" role="option">Default</div>
+                              <div class="dd-select-option" data-value="date-desc" role="option">Date (Newest first)</div>
+                              <div class="dd-select-option" data-value="date-asc" role="option">Date (Oldest first)</div>
+                              <div class="dd-select-option" data-value="requester-asc" role="option">Requester (A&ndash;Z)</div>
+                              <div class="dd-select-option" data-value="requester-desc" role="option">Requester (Z&ndash;A)</div>
+                              <div class="dd-select-option" data-value="status-asc" role="option">Status (A&ndash;Z)</div>
+                              <div class="dd-select-option" data-value="status-desc" role="option">Status (Z&ndash;A)</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
             </div>
 
@@ -98,7 +136,7 @@
                                     $category = 'pending';
                                 }
                             ?>
-                            <tr data-status="<?= esc($trip['status']) ?>" data-category="<?= $category ?>" data-requester="<?= strtolower(esc($trip['requester_name'] ?? '')) ?>">
+                            <tr data-status="<?= esc($trip['status']) ?>" data-category="<?= $category ?>" data-requester="<?= strtolower(esc($trip['requester_name'] ?? '')) ?>" data-date="<?= esc($trip['travel_date'] . ' ' . $trip['departure_time'], 'attr') ?>">
                                 <td class="trip-id"><?= esc($trip['trip_id']) ?></td>
                                 <td>
                                     <div class="requester-cell">
@@ -352,10 +390,10 @@ function viewTicket(id) {
 }
 
 // ── Category tabs ─────────────────────────────────────────────
-let activeTripTab = 'requests';
+let activeTripTab = ''; // '' = all trip requests
 
 function switchTripTab(tab) {
-    activeTripTab = tab;
+    activeTripTab = fuPickCard(activeTripTab, tab, 'requests');
     filterTable();
 }
 
@@ -371,16 +409,37 @@ document.querySelectorAll('#tripTabs .stat-card-clickable').forEach(card => {
 // ── Table filter ───────────────────────────────────────────────
 function filterTable() {
     const search = document.getElementById('searchInput').value.toLowerCase();
-    const rows = document.querySelectorAll('#travelTable tbody tr[data-category]');
+    const status = document.getElementById('tripStatus').value;
+    const category = key => row => row.dataset.category === key;
 
-    rows.forEach(row => {
-        const rowCategory = row.dataset.category || '';
-        const rowText = (row.textContent || '').toLowerCase();
-
-        const matchTab = activeTripTab === 'requests' || rowCategory === activeTripTab;
-        const matchSearch = !search || rowText.includes(search);
-        row.style.display = matchTab && matchSearch ? '' : 'none';
+    fuStatCards({
+        rows: document.querySelectorAll('#travelTable tbody tr[data-category]'),
+        inScope: row => (!status || row.dataset.status === status) && (!search || (row.textContent || '').toLowerCase().includes(search)),
+        tests: { requests: null, pending: category('pending'), today: category('today'), completed: category('completed') },
+        selected: activeTripTab,
+        show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
     });
+}
+
+// ── Filter popup and sorting ───────────────────────────────────
+function toggleTripFilterMenu() {
+    document.getElementById('tripFilterPopup').classList.toggle('visible');
+}
+document.addEventListener('click', e => {
+    if (!e.target.closest('.filter-menu-wrapper')) document.getElementById('tripFilterPopup').classList.remove('visible');
+});
+
+let tripOriginalOrder = null;
+function applyTripSort(value) {
+    const body = document.querySelector('#travelTable tbody');
+    tripOriginalOrder = tripOriginalOrder || Array.from(body.querySelectorAll('tr[data-category]'));
+    const rows = tripOriginalOrder.slice();
+    if (value) {
+        const [key, direction] = value.split('-');
+        rows.sort((a, b) => (direction === 'asc' ? 1 : -1) * (a.dataset[key] || '').localeCompare(b.dataset[key] || ''));
+    }
+    rows.forEach(row => body.appendChild(row));
+    filterTable(); // keeps the page numbers in step with the new order
 }
 
 // ── Date / Time formatters ─────────────────────────────────────

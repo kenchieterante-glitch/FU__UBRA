@@ -30,6 +30,40 @@ class PersonnelScope
     /** Personnel actions a scoped role needs besides its category pages; each one checks the record's category. */
     public const SCOPED_ACTION_PREFIXES = ['personnel/add', 'personnel/edit', 'personnel/delete', 'personnel/view', 'personnel/detail', 'personnel/mis-lookup'];
 
+    /** Labels for the Category dropdown on the Personnel page, in display order. */
+    private const CATEGORY_LABELS = [
+        'drivers'      => 'Drivers',
+        'janitors'     => 'Janitors',
+        'carpentries'  => 'Carpentries Shop',
+        'maintenance'  => 'Maintenance',
+        'construction' => 'Construction Workers',
+        'security'     => 'Security',
+    ];
+
+    /**
+     * Pages offered in the Category dropdown for this role: path => ['label', 'sub'].
+     * 'sub' marks the Maintenance trades listed under Maintenance.
+     */
+    public static function menuFor(string $role): array
+    {
+        $allowed = self::categoriesFor($role);
+        $menu    = $allowed === null ? ['personnel' => ['label' => 'All Personnel', 'sub' => false]] : [];
+
+        foreach (self::CATEGORY_LABELS as $category => $label) {
+            if ($allowed !== null && !in_array($category, $allowed, true)) {
+                continue;
+            }
+            $menu[self::CATEGORY_ROUTES[$category]] = ['label' => $label, 'sub' => false];
+            if ($category === 'maintenance') {
+                foreach (self::MAINTENANCE_TRADES as $slug => [$tradeLabel]) {
+                    $menu[self::CATEGORY_ROUTES[$category] . '/' . $slug] = ['label' => $tradeLabel, 'sub' => true];
+                }
+            }
+        }
+
+        return $menu;
+    }
+
     /** Category keys the role may use, or null when it isn't limited to specific categories. */
     public static function categoriesFor(string $role): ?array
     {
@@ -80,7 +114,9 @@ class PersonnelScope
     public static function categoryOf(?string $position): ?string
     {
         $p = strtolower((string) $position);
-        if ($p === '') {
+        // Laboratory staff are not facilities workers, although "labor" and "technician" appear in their titles
+        // ("laborato" also catches titles the FU MIS cuts off mid-word).
+        if ($p === '' || str_contains($p, 'laborato')) {
             return null;
         }
         foreach (self::CATEGORY_KEYWORDS as $category => $keywords) {

@@ -46,11 +46,11 @@ class VehicleController extends BaseController
             $v['vehicle_name'] ?? '—',
             $v['plate_no'] ?? '—',
             $v['driver_name'] ?? 'Unassigned',
-            $v['availability'] ?? '—',
             $v['gps_status'] ?? 'Offline',
             $v['inspection_status'] ?? '—',
+            $v['availability'] ?? '—',
         ];
-        $vcols = ['Vehicle', 'Plate No.', 'Assigned Driver', 'Availability', 'GPS', 'Inspection'];
+        $vcols = ['Vehicle', 'Plate No.', 'Assigned Driver', 'GPS', 'Inspection', 'Availability'];
         $by = fn(callable $f) => array_map($vrow, array_values(array_filter($vehicles, $f)));
 
         $trow = fn($t) => [
@@ -161,6 +161,7 @@ class VehicleController extends BaseController
                 'driverId'     => $v['driver_id'],
                 'department'   => $v['department_name'] ?? 'Unassigned',
                 'departmentId' => $v['department_id'],
+                'gpsDeviceId'  => $v['gps_device_id'] ?? '',
                 'gpsStatus'    => $v['gps_status'],
                 'inspection'   => $v['inspection_status'],
                 'availability' => $v['availability'],
@@ -202,19 +203,25 @@ class VehicleController extends BaseController
         if ($this->vehicleModel->where('plate_no', $plate)->countAllResults() > 0) {
             return redirect()->back()->withInput()->with('error', "Plate number {$plate} is already registered.");
         }
+        $deviceId = trim((string) $this->request->getPost('gps_device_id'));
+        if ($error = $this->gpsDeviceError($deviceId)) {
+            return redirect()->back()->withInput()->with('error', $error);
+        }
         $this->vehicleModel->insert([
             'vehicle_name'      => $name,
             'plate_no'          => $plate,
+            'gps_device_id'     => $deviceId !== '' ? $deviceId : null,
             'type'              => $this->request->getPost('type'),
             'driver_id'         => $this->request->getPost('driver_id') ?: null,
             'department_id'     => $this->request->getPost('department_id') ?: null,
-            'gps_status'        => $this->request->getPost('gps_status') ?? 'Offline',
+            // With a tracker the status comes from the GPS server (see TraccarSync); otherwise it is the chosen one.
+            'gps_status'        => $deviceId === '' && $this->request->getPost('gps_status') === 'Online' ? 'Online' : 'Offline',
             'inspection_status' => $this->request->getPost('inspection_status') ?? 'Pending',
             'availability'      => $this->request->getPost('availability') ?? 'Available',
         ]);
         $this->logActivity('Vehicle', "Registered vehicle {$name} ({$this->request->getPost('plate_no')})");
 
-        return redirect()->to('/vehicles')->with('success', 'Vehicle registered successfully.');
+        return redirect()->to('/vehicles')->with('success', 'Vehicle registered successfully.' . $this->gpsDeviceNote($deviceId));
     }
 
     public function edit($id)
@@ -227,7 +234,7 @@ class VehicleController extends BaseController
         if ($this->vehicleModel->where('plate_no', $plate)->where('id !=', $id)->countAllResults() > 0) {
             return redirect()->back()->withInput()->with('error', "Plate number {$plate} is already registered.");
         }
-        $this->vehicleModel->update($id, [
+        $changes = [
             'vehicle_name'      => $name,
             'plate_no'          => $plate,
             'type'              => $this->request->getPost('type'),
@@ -235,10 +242,75 @@ class VehicleController extends BaseController
             'department_id'     => $this->request->getPost('department_id') ?: null,
             'inspection_status' => $this->request->getPost('inspection_status'),
             'availability'      => $this->request->getPost('availability'),
-        ]);
+        ];
+
+        // Only touch the tracker link when the form sent the field, so it is never cleared by accident.
+        $current    = (string) ($this->vehicleModel->find($id)['gps_device_id'] ?? '');
+        $deviceId   = $current;
+        $deviceNote = '';
+        if ($this->request->getPost('gps_device_id') !== null) {
+            $deviceId = trim((string) $this->request->getPost('gps_device_id'));
+            if ($error = $this->gpsDeviceError($deviceId, (int) $id)) {
+                return redirect()->back()->withInput()->with('error', $error);
+            }
+            if ($deviceId !== $current) {
+                $changes['gps_device_id'] = $deviceId !== '' ? $deviceId : null;
+                // A newly linked tracker is Offline until the GPS server says otherwise.
+                if ($deviceId !== '') {
+                    $changes['gps_status'] = 'Offline';
+                }
+                $deviceNote = $this->gpsDeviceNote($deviceId);
+            }
+        }
+
+        // The GPS Status choice applies only without a tracker; with one, the GPS server sets it.
+        if ($deviceId === '') {
+            $status = $this->request->getPost('gps_status');
+            if (in_array($status, ['Online', 'Offline'], true)) {
+                $changes['gps_status'] = $status;
+            } elseif ($current !== '') {
+                // Tracker just removed: nothing will refresh the status, so it must not stay "Online".
+                $changes['gps_status'] = 'Offline';
+            }
+        }
+        $this->vehicleModel->update($id, $changes);
         $this->logActivity('Vehicle', "Updated vehicle {$name} (#{$id})");
 
-        return redirect()->to('/vehicles')->with('success', 'Vehicle updated successfully.');
+        return redirect()->to('/vehicles')->with('success', 'Vehicle updated successfully.' . $deviceNote);
+    }
+
+    /** Why this tracker ID can't be saved, or null when it can (blank means "no tracker"). */
+    private function gpsDeviceError(string $deviceId, ?int $vehicleId = null): ?string
+    {
+        if ($deviceId === '') {
+            return null;
+        }
+        if (!preg_match('/^[A-Za-z0-9_-]{1,50}$/', $deviceId)) {
+            return 'GPS Device ID may only use letters, numbers, dashes and underscores (up to 50 characters).';
+        }
+
+        $query = $this->vehicleModel->where('gps_device_id', $deviceId)->where('is_archived', 0);
+        if ($vehicleId !== null) {
+            $query->where('id !=', $vehicleId);
+        }
+        $other = $query->first();
+
+        return $other
+            ? "GPS Device ID {$deviceId} is already assigned to {$other['vehicle_name']} ({$other['plate_no']}). Remove it there first."
+            : null;
+    }
+
+    /** Extra success text when the GPS server answers but doesn't list this tracker (likely a typo). */
+    private function gpsDeviceNote(string $deviceId): string
+    {
+        if ($deviceId === '') {
+            return '';
+        }
+        $devices = (new \App\Libraries\TraccarClient())->latestByIdentifier();
+
+        return $devices && !isset($devices[$deviceId])
+            ? " Note: the GPS server has no device with ID {$deviceId}, so please check the number."
+            : '';
     }
 
     public function delete($id)

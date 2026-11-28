@@ -461,39 +461,6 @@
     gap: .3rem;
 }
 
-.pg-btn {
-    min-width: 30px;
-    height: 30px;
-    padding: 0 .5rem;
-    border-radius: 6px;
-    border: 1.5px solid var(--border);
-    background: var(--surface);
-    color: var(--text);
-    font-size: .78rem;
-    cursor: pointer;
-}
-
-.pg-btn:hover:not(:disabled) {
-    border-color: var(--maroon);
-    color: var(--maroon);
-}
-
-.pg-btn.active {
-    background: #1f2937;
-    border-color: #1f2937;
-    color: #fff;
-}
-
-.pg-btn:disabled {
-    opacity: .4;
-    cursor: not-allowed;
-}
-
-.pg-ellipsis {
-    color: var(--text-muted);
-    padding: 0 .2rem;
-}
-
 /* Rows hidden by the filter (pagination controls display separately) */
 .filtered-out {
     display: none !important;

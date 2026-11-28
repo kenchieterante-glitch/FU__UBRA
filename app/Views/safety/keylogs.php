@@ -23,7 +23,7 @@
   <div class="table-wrap">
     <table class="sj-table">
       <thead>
-        <tr><th>Key Log #</th><th>Name</th><th>Department</th><th>Key</th><th>Issued</th><th>Returned</th><th>Status</th><th>Guard</th></tr>
+        <tr><th>Key Log #</th><th>Name</th><th>Department</th><th>Key</th><th>Issued</th><th>Returned</th><th>Guard</th><th>Status</th></tr>
       </thead>
       <tbody id="keylogBody"></tbody>
     </table>
@@ -108,8 +108,8 @@ function renderKeylogs() {
       <td>${k.key}</td>
       <td>${k.issued}</td>
       <td>${k.returned}</td>
-      <td><span class="kl-badge ${k.status==='Active'?'kl-active':'kl-done'}">${k.status}</span></td>
       <td>${k.guard}</td>
+      <td><span class="kl-badge ${k.status==='Active'?'kl-active':'kl-done'}">${k.status}</span></td>
     </tr>`).join('');
 }
 

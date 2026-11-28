@@ -163,14 +163,14 @@ class SportsDeptController extends BaseController
         $isOverdue = fn($t) => isset($open[$t['id']]) && !empty($open[$t['id']]['expected_return']) && $open[$t['id']]['expected_return'] < $today;
         $attn = fn($t) => in_array($t['condition_status'], ['Poor'], true) || in_array($t['availability'], ['Maintenance', 'Disposal'], true) || $isOverdue($t);
 
-        $recCols = ['Code', 'Equipment', 'Location', 'Condition', 'Availability', 'Custodian'];
-        $recRow = fn($t) => [$t['asset_code'] ?: '—', $t['asset_name'], $t['location'] ?: '—', $t['condition_status'] ?: '—', $t['availability'], $t['custodian'] ?: '—'];
+        $recCols = ['Code', 'Equipment', 'Location', 'Condition', 'Custodian', 'Availability'];
+        $recRow = fn($t) => [$t['asset_code'] ?: '—', $t['asset_name'], $t['location'] ?: '—', $t['condition_status'] ?: '—', $t['custodian'] ?: '—', $t['availability']];
 
-        $statCols = ['Code', 'Equipment', 'Condition', 'Availability', 'Currently With', 'Due Back', 'Flag'];
+        $statCols = ['Code', 'Equipment', 'Condition', 'Currently With', 'Due Back', 'Flag', 'Availability'];
         $statRow = function ($t) use ($open, $isOverdue) {
             $b = $open[$t['id']] ?? null;
             $flag = $isOverdue($t) ? 'Overdue' : ($t['condition_status'] === 'Poor' ? 'Needs Repair' : ($t['availability'] === 'Maintenance' ? 'Maintenance' : 'OK'));
-            return [$t['asset_code'] ?: '—', $t['asset_name'], $t['condition_status'] ?: '—', $t['availability'], $b ? $b['borrower'] : '—', $b ? $this->fmtDate($b['expected_return']) : '—', $flag];
+            return [$t['asset_code'] ?: '—', $t['asset_name'], $t['condition_status'] ?: '—', $b ? $b['borrower'] : '—', $b ? $this->fmtDate($b['expected_return']) : '—', $flag, $t['availability']];
         };
 
         // Location tab: one row per storage place, with what is in it right now.
