@@ -56,6 +56,28 @@
     overflow-wrap: break-word;
 }
 
+/* All 10 rows of a page show at once: the box grows to fit them (never shorter than before, so a category with
+   few people keeps the same footprint), rows are tighter, and Department is wider so long names such as
+   "Safety, Security and Environment Department" take two lines instead of three. */
+.personnel-list-scroll {
+    height: auto;
+    min-height: 520px;
+    max-height: none;
+    overflow-y: visible;
+}
+.personnel-list-scroll #personnelTable :is(th, td) {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    line-height: 1.3;
+}
+.personnel-list-scroll #personnelTable :is(th, td):nth-child(1) { width: 22%; }
+.personnel-list-scroll #personnelTable :is(th, td):nth-child(2) { width: 10%; }
+.personnel-list-scroll #personnelTable :is(th, td):nth-child(3) { width: 24%; }
+.personnel-list-scroll #personnelTable :is(th, td):nth-child(4) { width: 9%; }
+.personnel-list-scroll #personnelTable :is(th, td):nth-child(5) { width: 18%; }
+.personnel-list-scroll #personnelTable :is(th, td):nth-child(6) { width: 9%; }
+.personnel-list-scroll #personnelTable :is(th, td):nth-child(7) { width: 8%; }
+
 .stat-back-bar {
     display: flex;
     align-items: center;

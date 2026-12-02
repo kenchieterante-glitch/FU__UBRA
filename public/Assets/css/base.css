@@ -3254,3 +3254,11 @@ body :is(.tp-footer, .rec-table-footer) { padding-right: 84px; }
    The picture is a black drawing on white; inverting it and blending with "screen" leaves only a white drawing. */
 .ai-fab img, .ai-fab-avatar img { filter: invert(1); mix-blend-mode: screen; }
 .ai-fab > i.bi { font-size: 26px; line-height: 1; }
+
+/* Equipment lists show all 10 rows of a page at once: the list grows to fit instead of scrolling inside a
+   fixed 520px box, rows are tighter, and codes stay on one line (they wrapped as "AST-" / "91615"). */
+@media (min-width: 900px) {
+    .tools-table-scroll:has(> :is(#toolsTable, #borrowingTable)) { max-height: none; overflow-y: visible; }
+    .tools-table-scroll :is(#toolsTable, #borrowingTable) :is(th, td) { padding-top: 7px !important; padding-bottom: 7px !important; line-height: 1.3; }
+    .tools-table-scroll :is(#toolsTable, #borrowingTable) .code-cell { white-space: nowrap !important; }
+}

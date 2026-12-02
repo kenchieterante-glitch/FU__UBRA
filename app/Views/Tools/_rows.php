@@ -9,7 +9,7 @@
   <?php foreach ($toolList as $t): ?>
     <tr>
       <td class="tool-name-cell"><?= esc($t['asset_name']) ?></td>
-      <td><?= esc($t['asset_code']) ?></td>
+      <td class="code-cell"><?= esc($t['asset_code']) ?></td>
       <td><?php helper('facilities'); ?><?= esc(tool_cat_label($t['category'])) ?></td>
       <td><?= esc($t['location']) ?></td>
       <td><?= esc($t['custodian_name'] ?? 'Unassigned') ?></td>
