@@ -395,37 +395,34 @@ class PersonnelController extends BaseController
         ];
     }
 
-    public function add()
+    /**
+     * "Sync with FU MIS": personnel come from the FU MIS instead of being added by hand.
+     * Adds new employees and refreshes name, position and department; never archives anyone.
+     * A category-limited role syncs only its own categories.
+     */
+    public function syncMis()
     {
-        if ($resp = $this->requirePersonnelManager($this->request->getPost('position'))) return $resp;
+        // The button calls this in the background and shows the answer itself: a redirect message could be
+        // used up by the page's notification checks while the FU MIS call is still running.
+        $ajax  = $this->request->isAJAX();
+        $reply = fn(bool $ok, string $msg, array $extra = []) => $ajax
+            ? $this->response->setStatusCode($ok ? 200 : 400)->setJSON(['ok' => $ok, 'message' => $msg] + $extra)
+            : redirect()->back()->with($ok ? 'success' : 'error', $msg);
 
-        $empId = trim((string) $this->request->getPost('emp_id'));
-
-        if (trim((string) $this->request->getPost('full_name')) === '') {
-            return redirect()->back()->withInput()->with('error', 'Full name is required.');
+        if ($resp = $this->requirePersonnelManager()) {
+            return $ajax ? $reply(false, 'You do not have permission to perform this action.') : $resp;
         }
-        if ($empId !== '' && $this->personnelModel->isEmpIdTaken($empId)) {
-            return redirect()->back()->withInput()->with('error', 'Employee ID already exists.');
+
+        $categories = PersonnelScope::categoriesFor((string) session()->get('role'));
+        $r = (new \App\Libraries\MisPersonnelSync())->run(false, false, $categories);
+        if (!$r['ok']) {
+            return $reply(false, $r['error']);
         }
 
-        $name = trim((string) $this->request->getPost('full_name'));
-        try {
-            $this->personnelModel->insert([
-                'emp_id'        => $empId,
-                'full_name'     => $name,
-                'email'         => $this->request->getPost('email'),
-                'contact_number' => $this->request->getPost('contact_number'),
-                'department_id' => $this->request->getPost('department_id'),
-                'position'      => $this->request->getPost('position'),
-                'assigned_task' => $this->request->getPost('assigned_task'),
-                'status'        => $this->request->getPost('status') ?? 'Active',
-            ]);
-        } catch (\CodeIgniter\Database\Exceptions\DatabaseException $e) {
-            return redirect()->back()->withInput()->with('error', 'Could not save personnel because the employee ID is already in use.');
-        }
-        $this->logActivity('Personnel', "Added personnel {$name} ({$empId})");
+        $summary = "{$r['added']} added, {$r['updated']} updated, {$r['unchanged']} unchanged";
+        $this->logActivity('Personnel', "Synced personnel with FU MIS: {$summary}");
 
-        return $this->personnelReturn()->with('success', 'Personnel added successfully.');
+        return $reply(true, "Synced with FU MIS: {$summary}.", ['changed' => $r['added'] + $r['updated']]);
     }
 
     public function edit($id)

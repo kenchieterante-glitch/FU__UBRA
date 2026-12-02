@@ -378,12 +378,9 @@
 
 <?php if (session()->get('isLoggedIn') && $currentUri !== 'ubra'): ?>
 <div class="ai-fab-wrapper">
+  <?php /* Robot, as on the sidebar's Mr. UBRA AI link, so it reads as the assistant; his picture stays inside the chat window. */ ?>
   <button type="button" class="ai-fab" id="aiFabBtn" aria-label="Open Mr. UBRA Assistant" title="Ask Mr. UBRA">
-    <?php if ($aiIconAsset): ?>
-      <img src="<?= esc($aiIconAsset) ?>" alt="Mr. UBRA">
-    <?php else: ?>
-      <i class="bi bi-stars"></i>
-    <?php endif; ?>
+    <i class="bi bi-robot" aria-hidden="true"></i>
   </button>
   <div class="ai-fab-panel" id="aiFabPanel">
     <div class="ai-fab-header">

@@ -22,6 +22,7 @@ class UbraScope
         'facilities' => [
             'name'   => 'Facilities Administration and General Services',
             'scope'  => 'repair requests, aircon units and cleaning schedules, cleaning checks and zones, Waste Watch (daily bin weigh-ins and waste totals), supplies, and the monthly building checks',
+            'pages'  => 'Sidebar: Dashboard, Personnel Management, Facilities Monitoring, Equipment Management, Calendar, Notifications, Report Center, Mr. UBRA AI, Settings. Facilities Monitoring sections: Overview (includes the Supplies Out of Stock list), Repair Requests (+ New Request), Aircon Care, Waste Watch (Today\'s Check, Weigh & Log, Daily Log, Segregation Summary), Building Check. Report Center sections: All Records, Archived, Disposal, Facility Checklist, Equipment Log, Aircon Inspection Log, Restroom Checklist.',
             'quick'  => [
                 ['bi-clipboard2-check', 'Open repair requests', 'What repair requests are still open or urgent?'],
                 ['bi-snow2', 'Aircon due', 'Which aircon units are overdue or due for cleaning soon?'],
@@ -33,6 +34,7 @@ class UbraScope
         'security' => [
             'name'   => 'Safety and Security Department',
             'scope'  => 'fire safety equipment (extinguishers, smoke detectors, alarms, exit signs), floor plans, guard monitoring and keys, safety inspections, and vehicle management (vehicle list, GPS tracker, trip tickets)',
+            'pages'  => 'Sidebar: Dashboard, Personnel Management (Drivers, Maintenance, Security), Vehicle Management, Safety & Security, Calendar, Notifications, Report Center, Mr. UBRA AI, Settings. Safety & Security sections: Overview, Fire Safety (pick a building and floor; extinguishers, alarms, smoke detectors, exit signs on the floor plan), Building Information, Safety Inspection (pick a building and record Safe, Urgent or Unsafe), Guard Monitoring, List of Keys (register keys, print QR/barcode tags). Vehicle Management sections: Overview, Vehicle List, GPS Tracker, Trip Tickets. Report Center sections: All Records, Archived.',
             'quick'  => [
                 ['bi-fire', 'Fire safety status', 'Give me a fire safety status — what is expired, overdue or needs attention?'],
                 ['bi-key', 'Keys', 'Which keys are borrowed right now, and by whom?'],
@@ -44,6 +46,7 @@ class UbraScope
         'assets' => [
             'name'   => 'Asset Acquisition and Monitoring Department',
             'scope'  => 'vehicles and drivers, vehicle maintenance, mechanical equipment, motor pool work orders, trip tickets, and the GPS tracker',
+            'pages'  => 'Sidebar: Dashboard, Asset Acquisition & Monitoring, Vehicle & Motor Pool, Motor Pool Work Orders, Trip Tickets (+ New Trip Ticket, approve or reject), GPS Tracker (live map, route history, playback), Calendar, Notifications, Report Center, Mr. UBRA AI, Settings. Report Center sections: All Records, Archived, Equipment Log, Vehicle Checklist.',
             'quick'  => [
                 ['bi-truck', 'Fleet health', 'Give me a fleet health check — vehicle status and anything needing attention.'],
                 ['bi-wrench-adjustable', 'Work orders', 'What motor pool work orders are open or urgent?'],
@@ -54,6 +57,7 @@ class UbraScope
         'sports' => [
             'name'   => 'Sports Equipment Monitoring',
             'scope'  => 'sports equipment records, equipment condition and location, and borrowing and returns',
+            'pages'  => 'Sidebar: Dashboard, Sports Equipment Monitoring, Sports Equipment, Borrowing & Return, Calendar, Notifications, Report Center, Mr. UBRA AI, Settings. This account monitors; borrowing and returns are recorded by the Tools or Administrator account in Equipment Management > Sports Equipment.',
             'quick'  => [
                 ['bi-trophy', 'Equipment status', 'Give me a sports equipment status — what needs attention?'],
                 ['bi-box-arrow-up-right', 'Borrowed now', 'What sports equipment is borrowed right now and when is it due back?'],
@@ -64,6 +68,7 @@ class UbraScope
         'janitorial' => [
             'name'   => 'Janitorial Monitoring',
             'scope'  => 'cleaning zones, shift assignments, cleaning tasks, and cleaning supplies',
+            'pages'  => 'Sidebar: Personnel Management (Janitors), Waste Watch (Today\'s Check, Weigh & Log, Daily Log, Segregation Summary), Notifications, Report Center (All Records), Mr. UBRA AI.',
             'quick'  => [
                 ['bi-brush', 'Cleaning progress', 'How many zones are cleaned today?'],
                 ['bi-people', 'Shifts', 'Who is on shift today?'],
@@ -73,6 +78,7 @@ class UbraScope
         'tools' => [
             'name'   => 'Tools and Equipment',
             'scope'  => 'tools and equipment records, borrowing, and supplies',
+            'pages'  => 'Sidebar: Dashboard (Tools Dashboard), Equipment Management, Notifications, Report Center, Mr. UBRA AI. Equipment Management sections: All Equipment, Power Tools, Supplies & Materials, Sports Equipment, Borrowing (borrow, return, Borrow History). Report Center sections: All Records, Archived.',
             'quick'  => [
                 ['bi-tools', 'Borrowed tools', 'Which tools are borrowed right now?'],
                 ['bi-file-earmark-text', 'Weekly report', 'Generate a brief weekly tools report.'],

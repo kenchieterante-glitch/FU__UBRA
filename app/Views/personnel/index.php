@@ -30,7 +30,15 @@ $taskEmpty = ($title === 'Drivers') ? 'No current assignment' : 'No description'
     <h1><?= esc($title) ?><?= !empty($tradeLabel) ? ' · ' . esc($tradeLabel) : '' ?></h1>
     <p class="page-subtitle">Manage university personnel, assignments, and operational responsibilities.</p>
   </div>
-  <button class="btn-add" onclick="document.getElementById('addModal').style.display='flex'">+ Add Personnel</button>
+  <?php
+  // Personnel come from the FU MIS, not typed in by hand. Same people who could add before may sync.
+  $syncRole = strtolower((string) session()->get('role'));
+  if ($syncRole === 'administrator' || \App\Libraries\PersonnelScope::categoriesFor($syncRole) !== null): ?>
+  <form action="<?= site_url('personnel/sync-mis') ?>" method="post" onsubmit="syncWithMis(this); return false;">
+    <?= csrf_field() ?>
+    <button type="submit" class="btn-add" title="Add new employees and update names, positions and departments from the FU MIS"><i class="bi bi-arrow-repeat"></i> Sync with FU MIS</button>
+  </form>
+  <?php endif; ?>
 </div>
 
 <?php if (!$showStatusTabs): ?>
@@ -464,15 +472,6 @@ function renderPersonnelDetail(p) {
     </div>`;
 }
 
-const personnelLookup = <?= json_encode(array_values(array_filter(array_map(function($person) {
-  return [
-    'emp_id' => (string) ($person['emp_id'] ?? ''),
-    'full_name' => (string) ($person['full_name'] ?? ''),
-    'email' => (string) ($person['email'] ?? ''),
-  ];
-}, $personnel ?? []), function($person) {
-  return !empty($person['emp_id']);
-})), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
 let personnelCard = ''; // the summary card clicked, if any
 
@@ -616,71 +615,33 @@ document.addEventListener('click', e => {
   }
 });
 
-document.addEventListener('DOMContentLoaded', function () {
-  const addForm = document.getElementById('addPersonnelForm');
-  if (!addForm) return;
-
-  const empIdInput = addForm.querySelector('input[name="emp_id"]');
-  const fullNameInput = addForm.querySelector('input[name="full_name"]');
-  const emailInput = addForm.querySelector('input[name="email"]');
-
-  if (!empIdInput || !fullNameInput || !emailInput) return;
-
-  empIdInput.addEventListener('blur', function () {
-    const enteredId = this.value.trim().toLowerCase();
-    if (!enteredId) return;
-
-    const match = personnelLookup.find(function (person) {
-      return String(person.emp_id).trim().toLowerCase() === enteredId;
-    });
-
-    if (match) {
-      fullNameInput.value = match.full_name || '';
-      emailInput.value = match.email || '';
-      return;
-    }
-
-    fillFromFuMis(addForm, this.value.trim());
-  });
-});
-
-// Not in UBRA yet: look the ID up in the FU MIS and fill in the name, plus the
-// position and department when UBRA has a matching option.
-async function fillFromFuMis(form, employeeId) {
-  const hint = document.getElementById('misLookupHint');
-  const selectByText = function (select, text) {
-    const wanted = String(text || '').trim().toLowerCase();
-    const option = Array.from(select.options).find(o => o.text.trim().toLowerCase() === wanted);
-    if (option) select.value = option.value;
-    return Boolean(option);
-  };
-
-  hint.className = 'mis-lookup-hint';
-  hint.textContent = 'Checking FU MIS...';
+// "Sync with FU MIS": runs in the background, then reloads the list when people were added or updated.
+// The message is kept in sessionStorage so it still shows after that reload.
+async function syncWithMis(form) {
+  const btn = form.querySelector('button');
+  const label = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Syncing...';
   try {
-    const res = await fetch('<?= base_url('personnel/mis-lookup') ?>?employee_id=' + encodeURIComponent(employeeId));
+    const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
     const data = await res.json();
-    if (!res.ok) {
-      hint.className = 'mis-lookup-hint is-error';
-      hint.textContent = data.error || 'FU MIS lookup failed.';
+    if (data.ok && data.changed > 0) {
+      try { sessionStorage.setItem('misSyncMessage', data.message); } catch (e) {}
+      location.reload();
       return;
     }
-
-    const emp = data.employee;
-    form.querySelector('input[name="full_name"]').value = emp.full_name;
-    const positionSet = selectByText(form.querySelector('select[name="position"]'), emp.position);
-    const departmentSet = selectByText(form.querySelector('select[name="department_id"]'), emp.department_name);
-
-    const notes = [];
-    if (emp.position && !positionSet) notes.push('position "' + emp.position + '"');
-    if (emp.department_name && !departmentSet) notes.push('department "' + emp.department_name + '"');
-    hint.className = 'mis-lookup-hint is-ok';
-    hint.textContent = 'Filled from FU MIS.' + (notes.length ? ' Not in UBRA\'s lists, please pick manually: ' + notes.join(', ') + '.' : '');
+    uiToast(data.message || 'FU MIS sync failed.', !data.ok);
   } catch (e) {
-    hint.className = 'mis-lookup-hint is-error';
-    hint.textContent = 'Could not reach FU MIS. Fill in the details manually.';
+    uiToast('Could not sync. Check your connection and try again.', true);
   }
+  btn.disabled = false;
+  btn.innerHTML = label;
 }
+document.addEventListener('DOMContentLoaded', function () {
+  let msg = null;
+  try { msg = sessionStorage.getItem('misSyncMessage'); sessionStorage.removeItem('misSyncMessage'); } catch (e) {}
+  if (msg) uiToast(msg, false);
+});
 
 // Sends one test text to the person's saved number (administrator only) through the Android SMS gateway.
 async function sendTestSms(id, btn) {
@@ -713,69 +674,6 @@ async function sendTestTelegram(id, btn) {
   }
 }
 </script>
-
-<!-- ADD MODAL -->
-<div class="modal" id="addModal">
-  <div class="modal-box modal-box-wide">
-    <h3>Add Personnel</h3>
-    <form id="addPersonnelForm" action="<?= site_url('personnel/add') ?>" method="post">
-      <?= csrf_field() ?>
-      <p class="required-note">Fields marked <span class="required-mark">*</span> are required.</p>
-      <div class="form-grid2">
-        <div class="fg">
-          <label>Employee ID <span class="required-mark">*</span></label>
-          <input type="text" name="emp_id" placeholder="e.g. EMP-2026-001" required>
-          <small id="misLookupHint" class="mis-lookup-hint" aria-live="polite"></small>
-        </div>
-        <div class="fg">
-          <label>Full Name <span class="required-mark">*</span></label>
-          <input type="text" name="full_name" placeholder="e.g. Juan Dela Cruz" required>
-        </div>
-        <div class="fg">
-          <label>Email</label>
-          <input type="email" name="email" placeholder="e.g. juan.delacruz@foundation.edu.ph">
-        </div>
-        <div class="fg">
-          <label>Contact Number</label>
-          <input type="tel" name="contact_number" placeholder="e.g. 0917 123 4567">
-        </div>
-        <div class="fg">
-          <label>Department</label>
-          <select name="department_id">
-            <?php foreach ($departments as $d): ?>
-              <option value="<?= $d['id'] ?>"><?= esc($d['name']) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="fg">
-          <label>Position</label>
-          <select name="position">
-            <option value="">Select Position</option>
-            <?php foreach ($positionOptions as $positionOption): ?>
-              <option value="<?= esc($positionOption) ?>"><?= esc($positionOption) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="fg">
-          <label><?= esc($taskLabel) ?></label>
-          <input type="text" name="assigned_task">
-        </div>
-        <div class="fg">
-          <label>Status</label>
-          <select name="status">
-            <option>Active</option>
-            <option>On Leave</option>
-            <option>Inactive</option>
-          </select>
-        </div>
-      </div>
-      <div class="modal-actions">
-        <button type="button" onclick="document.getElementById('addModal').style.display='none'">Cancel</button>
-        <button type="submit" class="btn-maroon">Save</button>
-      </div>
-    </form>
-  </div>
-</div>
 
 <?= $this->endSection() ?>
 

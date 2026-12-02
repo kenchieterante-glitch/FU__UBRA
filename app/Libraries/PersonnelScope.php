@@ -28,7 +28,7 @@ class PersonnelScope
     ];
 
     /** Personnel actions a scoped role needs besides its category pages; each one checks the record's category. */
-    public const SCOPED_ACTION_PREFIXES = ['personnel/add', 'personnel/edit', 'personnel/delete', 'personnel/view', 'personnel/detail', 'personnel/mis-lookup'];
+    public const SCOPED_ACTION_PREFIXES = ['personnel/sync-mis', 'personnel/edit', 'personnel/delete', 'personnel/view', 'personnel/detail', 'personnel/mis-lookup'];
 
     /** Labels for the Category dropdown on the Personnel page, in display order. */
     private const CATEGORY_LABELS = [

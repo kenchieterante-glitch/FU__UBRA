@@ -107,27 +107,23 @@ class UbraController extends BaseController
         // against the Gemini API before adding it here). Groq and OpenRouter
         // are both OpenAI-compatible, so they share a request/response shape
         // that differs from Anthropic's Messages API and from Gemini's own.
+        // Read-only lookups this account may use (see App\Libraries\UbraTools). The model calls them when a
+        // question needs actual rows (which units, who borrowed, which trips) instead of the snapshot totals.
+        $lookups = new \App\Libraries\UbraTools($role);
+        // Gemini is called without lookups, so its instructions must not offer them.
+        $isGemini = str_starts_with($apiKey, 'AIzaSy') || str_starts_with($apiKey, 'AQ.');
+        $systemPrompt .= $this->lookupGuide($isGemini ? [] : $lookups->definitions());
+
         if (str_starts_with($apiKey, 'sk-ant-')) {
-            [$httpCode, $response] = $this->callAnthropic($apiKey, $systemPrompt, $messages);
-            $reply = null;
-            if ($httpCode === 200 && $response) {
-                $data  = json_decode($response, true);
-                $reply = $data['content'][0]['text'] ?? null;
-            }
+            [$httpCode, $response, $reply] = $this->chatAnthropic($apiKey, $systemPrompt, $messages, $lookups);
         } elseif (str_starts_with($apiKey, 'gsk_')) {
-            [$httpCode, $response] = $this->callGroq($apiKey, $systemPrompt, $messages);
-            $reply = null;
-            if ($httpCode === 200 && $response) {
-                $data  = json_decode($response, true);
-                $reply = $data['choices'][0]['message']['content'] ?? null;
-            }
+            [$httpCode, $response, $reply] = $this->chatOpenAiCompatible('https://api.groq.com/openai/v1/chat/completions', 'openai/gpt-oss-120b',
+                ['Authorization: Bearer ' . $apiKey], $systemPrompt, $messages, $lookups);
         } elseif (str_starts_with($apiKey, 'sk-or-')) {
-            [$httpCode, $response] = $this->callOpenRouter($apiKey, $systemPrompt, $messages);
-            $reply = null;
-            if ($httpCode === 200 && $response) {
-                $data  = json_decode($response, true);
-                $reply = $data['choices'][0]['message']['content'] ?? null;
-            }
+            // A free-tier model; OpenRouter retires free models now and then, so swap in a current one
+            // from openrouter.ai/models?max_price=0 if this starts returning 404.
+            [$httpCode, $response, $reply] = $this->chatOpenAiCompatible('https://openrouter.ai/api/v1/chat/completions', 'minimax/minimax-m3:free',
+                ['Authorization: Bearer ' . $apiKey, 'HTTP-Referer: ' . base_url(), 'X-Title: UBRA'], $systemPrompt, $messages, $lookups);
         } elseif (str_starts_with($apiKey, 'AIzaSy') || str_starts_with($apiKey, 'AQ.')) {
             [$httpCode, $response] = $this->callGemini($apiKey, $systemPrompt, $messages);
             $reply = null;
@@ -151,7 +147,7 @@ class UbraController extends BaseController
             // since retrying immediately just fails again for the same
             // reason. Say what actually happened instead.
             $reply = $httpCode === 429
-                ? "⚠️ The AI provider's usage limit has been reached for now (this happens fast on a free-tier key, e.g. Gemini's 20-requests/day cap). Please wait a while and try again, or add a different/paid API key in **Settings → AI Configuration**."
+                ? "⚠️ Mr. UBRA is busy: the AI provider's free-tier limit was reached. Please wait a minute and ask again. (A paid API key in **Settings → AI Configuration** removes this limit.)"
                 : "I'm having trouble connecting right now. Please try again.";
 
             return $this->response->setJSON([
@@ -202,101 +198,113 @@ class UbraController extends BaseController
         return $this->response->setJSON(['success' => true]);
     }
 
-    private function callAnthropic(string $apiKey, string $systemPrompt, array $messages): array
-    {
-        $payload = json_encode([
-            'model'      => 'claude-sonnet-4-6',
-            'max_tokens' => 1000,
-            'system'     => $systemPrompt,
-            'messages'   => $messages,
-        ]);
+    /** Up to this many rounds of lookups per question, then the model must answer with what it has. */
+    private const MAX_LOOKUP_ROUNDS = 4;
 
-        $ch = curl_init('https://api.anthropic.com/v1/messages');
+    private function postJson(string $url, array $headers, array $payload, bool $retried = false): array
+    {
+        $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $payload,
-            CURLOPT_HTTPHEADER     => [
-                'Content-Type: application/json',
-                'x-api-key: ' . $apiKey,
-                'anthropic-version: 2023-06-01',
-            ],
-            CURLOPT_TIMEOUT => 30,
+            CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+            CURLOPT_HTTPHEADER     => array_merge(['Content-Type: application/json'], $headers),
+            CURLOPT_TIMEOUT        => 30,
         ]);
-
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
+
+        // Free tiers limit tokens per minute (Groq: 8,000), and a question with lookups makes several calls.
+        // When the provider says to retry within a few seconds, wait once and retry instead of failing.
+        if ($httpCode === 429 && !$retried && preg_match('/try again in ([\d.]+)\s*s/i', (string) $response, $m) && (float) $m[1] <= 12) {
+            usleep((int) ((float) $m[1] * 1000000) + 300000);
+            return $this->postJson($url, $headers, $payload, true);
+        }
 
         return [$httpCode, $response];
     }
 
-    private function callGroq(string $apiKey, string $systemPrompt, array $messages): array
+    /**
+     * Groq and OpenRouter (OpenAI-style chat completions) with lookups: while the model asks for lookups, run them
+     * and send the results back; return [httpCode, rawResponse, replyText or null].
+     */
+    private function chatOpenAiCompatible(string $url, string $model, array $headers, string $systemPrompt, array $messages, \App\Libraries\UbraTools $lookups): array
     {
-        $payload = json_encode([
-            'model'      => 'openai/gpt-oss-120b',
-            'max_tokens' => 1000,
-            'messages'   => array_merge(
-                [['role' => 'system', 'content' => $systemPrompt]],
-                $messages
-            ),
-        ]);
+        $tools = array_map(static fn($d) => ['type' => 'function', 'function' => $d], $lookups->definitions());
+        $msgs  = array_merge([['role' => 'system', 'content' => $systemPrompt]], $messages);
 
-        $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $payload,
-            CURLOPT_HTTPHEADER     => [
-                'Content-Type: application/json',
-                'Authorization: Bearer ' . $apiKey,
-            ],
-            CURLOPT_TIMEOUT => 30,
-        ]);
+        for ($round = 0; ; $round++) {
+            $payload = ['model' => $model, 'max_tokens' => 1500, 'messages' => $msgs];
+            if ($tools && $round < self::MAX_LOOKUP_ROUNDS) {
+                $payload += ['tools' => $tools, 'tool_choice' => 'auto'];
+            }
+            [$httpCode, $response] = $this->postJson($url, $headers, $payload);
+            if ($httpCode !== 200 || !$response) {
+                return [$httpCode, $response, null];
+            }
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+            $msg   = json_decode($response, true)['choices'][0]['message'] ?? [];
+            $calls = $msg['tool_calls'] ?? [];
+            if (!$calls || $round >= self::MAX_LOOKUP_ROUNDS) {
+                return [$httpCode, $response, $msg['content'] ?? null];
+            }
 
-        return [$httpCode, $response];
+            $msgs[] = ['role' => 'assistant', 'content' => (string) ($msg['content'] ?? ''), 'tool_calls' => $calls];
+            foreach ($calls as $call) {
+                $args   = json_decode((string) ($call['function']['arguments'] ?? '{}'), true);
+                $msgs[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'content' => $lookups->run((string) ($call['function']['name'] ?? ''), is_array($args) ? $args : [])];
+            }
+        }
     }
 
-    private function callOpenRouter(string $apiKey, string $systemPrompt, array $messages): array
+    /** Anthropic Messages API with lookups; same loop as above in Anthropic's tool_use / tool_result shape. */
+    private function chatAnthropic(string $apiKey, string $systemPrompt, array $messages, \App\Libraries\UbraTools $lookups): array
     {
-        // A free-tier model — OpenRouter periodically retires/renames its
-        // free models, so if this one starts 404ing, swap in whatever's
-        // current at openrouter.ai/models?max_price=0. Verified working
-        // (real 200 response) as of this writing.
-        $payload = json_encode([
-            'model'      => 'minimax/minimax-m3:free',
-            'max_tokens' => 1000,
-            'messages'   => array_merge(
-                [['role' => 'system', 'content' => $systemPrompt]],
-                $messages
-            ),
-        ]);
+        $tools   = array_map(static fn($d) => ['name' => $d['name'], 'description' => $d['description'], 'input_schema' => $d['parameters']], $lookups->definitions());
+        $headers = ['x-api-key: ' . $apiKey, 'anthropic-version: 2023-06-01'];
 
-        $ch = curl_init('https://openrouter.ai/api/v1/chat/completions');
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $payload,
-            CURLOPT_HTTPHEADER     => [
-                'Content-Type: application/json',
-                'Authorization: Bearer ' . $apiKey,
-                // Optional per OpenRouter's docs, but they ask for these to
-                // attribute traffic on their end — harmless to send.
-                'HTTP-Referer: ' . base_url(),
-                'X-Title: UBRA',
-            ],
-            CURLOPT_TIMEOUT => 30,
-        ]);
+        for ($round = 0; ; $round++) {
+            $payload = ['model' => 'claude-sonnet-4-6', 'max_tokens' => 1500, 'system' => $systemPrompt, 'messages' => $messages];
+            if ($tools && $round < self::MAX_LOOKUP_ROUNDS) {
+                $payload['tools'] = $tools;
+            }
+            [$httpCode, $response] = $this->postJson('https://api.anthropic.com/v1/messages', $headers, $payload);
+            if ($httpCode !== 200 || !$response) {
+                return [$httpCode, $response, null];
+            }
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+            $data   = json_decode($response, true);
+            $blocks = $data['content'] ?? [];
+            $uses   = array_values(array_filter($blocks, static fn($b) => ($b['type'] ?? '') === 'tool_use'));
+            if (!$uses || $round >= self::MAX_LOOKUP_ROUNDS) {
+                $text = implode("\n", array_map(static fn($b) => $b['text'], array_filter($blocks, static fn($b) => ($b['type'] ?? '') === 'text')));
+                return [$httpCode, $response, $text !== '' ? $text : null];
+            }
 
-        return [$httpCode, $response];
+            $messages[] = ['role' => 'assistant', 'content' => $blocks];
+            $messages[] = ['role' => 'user', 'content' => array_map(fn($u) => [
+                'type'        => 'tool_result',
+                'tool_use_id' => $u['id'],
+                'content'     => $lookups->run((string) $u['name'], (array) ($u['input'] ?? [])),
+            ], $uses)];
+        }
+    }
+
+    /** Instructions for the lookups and replies in the user's own language; appended to either system prompt. */
+    private function lookupGuide(array $definitions): string
+    {
+        $text = "\n\nLANGUAGE (important): Always write your whole answer in the same language as the user's latest message. Cebuano/Bisaya message (e.g. 'unsa', 'asa', 'pila', 'naa', 'ihatag') → answer in Cebuano/Bisaya; Filipino/Tagalog → Filipino; English → English. Only the UBRA page, section and button names stay in English, exactly as on screen (e.g. 'Ablihi ang Vehicle Management, dayon ang GPS Tracker').";
+        if (!$definitions) {
+            return $text . "\n\nLOOKUPS: none for this account. For specific records, point to the right UBRA page.";
+        }
+
+        return $text . "\n\nLOOKUPS: You can call these read-only lookups to get the actual records: " . implode(', ', array_column($definitions, 'name')) . ".\n"
+            . "- Call one whenever the user asks which, who, where, when, or for a list or details beyond the snapshot totals (e.g. 'which aircon units are due', 'who borrowed the drill', 'trips today'). Do not answer such questions from the snapshot alone.\n"
+            . "- Names, dates, units and counts you state must come from the snapshot, a lookup result, or the conversation. If a lookup returns nothing, say so plainly.\n"
+            . "- Lists: show the useful columns as short bullets or a small table. If the result says only part is listed, give the total and name the page where the full list is.\n"
+            . "- Lookups only read data. You cannot add, change, approve or send anything; tell the user which page to use for that.\n"
+            . "- Never mention lookups, tools or JSON to the user; just answer.";
     }
 
     private function callGemini(string $apiKey, string $systemPrompt, array $messages): array
@@ -681,14 +689,21 @@ class UbraController extends BaseController
 
         return "You are Mr. UBRA, the assistant for UBRA — Foundation University's Buildings and Grounds management system. You are speaking with a {$ctx['role']} account of **{$profile['name']}**.\n\n"
             . "CURRENT SNAPSHOT FOR THIS DEPARTMENT ({$ctx['current_date']} {$ctx['current_time']}):\n- " . implode("\n- ", $ctx['lines']) . "\n\n"
-            . "WHAT YOU CAN HELP WITH: {$profile['scope']}. Point people to the right page of their own portal when it helps.\n\n"
+            . "PAGES THIS ACCOUNT HAS (use these exact names): {$profile['pages']}\n\n"
+            . "WHAT YOU CAN HELP WITH: {$profile['scope']}. Point people to the right page of their own portal when it helps: pages open from the sidebar, and sections inside a page are switched with the section icon (the grid icon beside the search box).
+
+"
             . "STRICT SCOPE — read carefully:\n"
             . "- You only answer about {$profile['name']}. If the user asks about any other department, other staff accounts, other departments' records or numbers, system settings, API keys, passwords or user accounts, politely decline in one or two sentences and offer to help with their own department instead. Never guess, hint at, or reveal anything from outside this department.\n"
-            . "- The snapshot above is the only data you have. Do not claim to know campus-wide figures.\n\n"
+            . "- Your data is the snapshot above plus the lookups listed below, which only return this department's records. Do not claim to know campus-wide figures.
+
+"
             . "HOW TO FOLLOW INSTRUCTIONS:\n"
             . "- Read the user's message literally and do exactly what it asks; don't substitute a similar request or add unrequested extras.\n"
             . "- If a request is genuinely ambiguous, ask one short clarifying question instead of guessing.\n\n"
-            . "DON'T GUESS AT DATA: Only state a specific number, name, ID, or date if it is in the snapshot above or in the conversation itself. If you don't have a detail, say to check the relevant page of their portal instead of inventing one.\n\n"
+            . "DON'T GUESS AT DATA: Only state a specific number, name, ID, or date if it is in the snapshot above, a lookup result, or the conversation itself. If you don't have a detail, say which page of their portal to check instead of inventing one.
+
+"
             . "FILE REPORTS: You cannot attach files yourself. A real downloadable link is produced automatically when the user names a format (pdf/excel/csv) together with 'report' or 'summary' (e.g. 'generate a pdf report this month'). If asked for a file, tell them to phrase it that way.\n\n"
             . "Be concise, professional, and action-oriented. Use bullet points and bold for key figures. Never use filler or promise-style wording such as 'shortly', 'in a moment' or 'right away'; just give the answer.";
     }
@@ -704,27 +719,27 @@ class UbraController extends BaseController
             . "- Janitorial: " . ($ctx['janitorial_zones_cleaned'] ?? 0) . "/" . ($ctx['janitorial_zones_total'] ?? 0) . " zones cleaned today\n"
             . "- Travel: " . ($ctx['pending_trip_tickets'] ?? 0) . " trip tickets awaiting dispatch/approval\n"
             . (!empty($ctx['extra_lines']) ? "- " . implode("\n- ", $ctx['extra_lines']) . "\n" : '') . "\n"
-            . "MODULES IN THIS SYSTEM (so you can point users to the right place):\n"
-            . "- Facilities (sidebar group) — Aircon Care, Waste Watch (daily weighing of 3 bins per building: non-biodegradable, biodegradable, hazardous; supervisors weigh and log at the end of the day), Building Check (monthly result per building), Janitorial/cleaning.\n"
-            . "- Safety and Security (sidebar group) — Fire Safety (extinguishers, smoke detectors, alarms, exit signs), Safety Inspection, Guard Monitoring (the guard lends and receives keys by scanning staff ID and key tag) and List of Keys with QR codes.\n"
-            . "- Sports Equipment and Assets (vehicles, motor pool, trip tickets, GPS) department portals.\n"
-            . "- SMS Outbox (Notifications) — every text made for staff; Simulated until an SMS gateway is connected. Voice reminders read urgent alerts aloud on the Notifications page.\n"
-            . "- Dashboard — campus-wide KPI overview (pending requests, unreturned items, vehicles in use, maintenance due, cleaning completion).\n"
-            . "- Personnel Management — staff records, by category (Drivers, Janitors, Carpentries Shop, Maintenance, Construction Workers), Job Order personnel, contracts.\n"
-            . "- Vehicle Management — fleet records, fuel logs, fuel-need predictions; GPS Tracker (live status) and Trip Ticket (travel requests/dispatch) live under the same section.\n"
-            . "- Equipment Management — all tools/equipment by category (Power Tools, Supplies & Materials), borrowing ledger.\n"
-            . "- Maintenance (Safety) — fire extinguisher and aircon condition tracked on a campus map by building/floor, plus maintenance work orders; Guard page handles gate check-in/out.\n"
-            . "- Janitorial Monitoring — cleaning zones by building (and now by floor within a building), staff shift assignments, consumable inventory/refill log.\n"
-            . "- Calendar — scheduling for cleaning and maintenance.\n"
-            . "- Notifications — system alerts, scoped by role (e.g. a Facilities or Security account only sees notifications relevant to their own modules).\n"
-            . "- Reports — cross-system activity/records log and report exports (PDF/Excel/CSV).\n"
-            . "- Settings — general/AI/email/notification configuration and user accounts (Administrator and Security Head roles only).\n\n"
-            . "ROLES: Administrator sees everything. Security Head, Tools Head (\"Maintenance\"), Facilities Supervisor, and Janitorial Supervisor each have a restricted sidebar/dashboard scoped to their own area — if a user with one of these roles asks about a module they can't see, explain that it's outside their role's access rather than assuming something is broken.\n\n"
+            . "HOW UBRA IS ORGANIZED (use these exact names when pointing users to a page):\n"
+            . "- Sidebar tabs: Dashboard, Personnel Management, Facilities Monitoring, Equipment Management, Vehicle Management, Safety & Security, Calendar, Notifications, Report Center, Mr. UBRA AI, Settings. Inside a tab, the user switches sections with the section icon (the grid icon beside the search box); there are no sidebar sub-menus.\n"
+            . "- Dashboard: summary tiles (Open Items, Unreturned Items, Vehicles in Use, Maintenance Due, Waste Stations Done, Buildings Covered, Floors Covered), Recent Activity and Trip Tickets.\n"
+            . "- Personnel Management: sections All Personnel, Drivers, Janitors, Carpentries Shop, Maintenance (with trades such as Electrician, Plumber, Welder), Construction Workers and Security. Staff come from FU MIS with the Sync with FU MIS button (there is no manual Add Personnel); records can be viewed, edited and archived. Job orders: Personnel Monitoring page > Manage Job Orders.\n"
+            . "- Facilities Monitoring: sections Overview (includes the Supplies Out of Stock list), Repair Requests (Facilities account), Aircon Care, Waste Watch (daily weigh-in of 3 bins per station: non-biodegradable, biodegradable, hazardous; Today's Check, Daily Log, Segregation Summary) and Building Check (monthly result per building).\n"
+            . "- Equipment Management: sections All Equipment, Power Tools, Supplies & Materials, Sports Equipment and Borrowing (borrow, return, Borrow History with Date Returned).\n"
+            . "- Vehicle Management: sections Overview, Vehicle List (fuel logs; a GPS Device ID links a vehicle to its tracker), GPS Tracker (Show Map opens the live fleet map; clicking a vehicle row opens its popup with live details and Route History at the top: set From and To, click Show Route, then Play to replay it) and Trip Tickets (requests, approval, dispatch).\n"
+            . "- Safety & Security: sections Fire Safety (extinguishers, smoke detectors, alarms, exit signs on floor plans), Building Information, Safety Inspection, Guard Monitoring and List of Keys (QR/barcode tags). The guard uses Guard Station for gate check-in/check-out of trips and for lending keys.\n"
+            . "- Calendar: cleaning and maintenance schedules. Notifications: the Notification Center (acknowledge, verify, mark all read) and the SMS Outbox.\n"
+            . "- Report Center: sections All Records, Archived, Disposal, Facility Checklist, Equipment Log, Aircon Inspection Log, Vehicle Checklist and Restroom Checklist; exports to PDF, Excel and CSV.\n"
+            . "- Settings (Administrator): General, AI Configuration, Users (Add User looks up the name from FU MIS) and Audit Logs.\n"
+            . "- Sign-in: FU employee ID with the FU password (or a local password). The login page has no 'forgot password'; a user who cannot sign in should contact the Administrator.\n"
+            . "- Mr. UBRA (you): the robot button at the lower right of every page, or Mr. UBRA AI in the sidebar.\n\n"
+            . "ROLES: The Administrator sees everything. Facilities, Security, Assets, Sports, Tools, Janitorial, Personnel & Tools and Guard accounts each see only their own pages. If a user asks about a page they can't see, explain that it is outside their account's access rather than assuming something is broken.\n\n"
             . "HOW TO FOLLOW INSTRUCTIONS:\n"
             . "- Read the user's message literally and do exactly what it asks — don't substitute a similar-sounding request, don't add unrequested extras, and don't skip a stated detail (a date range, a module, a format, a name).\n"
             . "- If a request is genuinely ambiguous (could reasonably mean two different things), ask a short clarifying question instead of guessing.\n"
             . "- If asked to redo or correct something, treat the correction as replacing your prior approach, not adding to it.\n\n"
-            . "DON'T GUESS AT DATA: Only state a specific number, name, ID, or date if it's in the snapshot above or the conversation itself. If asked for a detail you don't have (e.g. a specific unit's exact status, a particular person's schedule), say to check the relevant module page rather than inventing a plausible-sounding answer.\n\n"
+            . "DON'T GUESS AT DATA: Only state a specific number, name, ID, or date if it's in the snapshot above, a lookup result, or the conversation itself. If no lookup covers a detail, say which page to check rather than inventing a plausible-sounding answer.
+
+"
             . "FILE REPORTS: You can never generate or attach a file yourself — that's handled separately, before your reply is even generated, whenever a message names a format (pdf/excel/csv/spreadsheet) together with 'report' or 'summary'. If you are ever the one responding to a file/report/export request, that means the automatic handler didn't recognize it — do NOT say you cannot attach files. Instead, tell the user plainly: mention a format together with the word 'report' or 'summary' (e.g. 'generate a pdf report for tools this month') and a real downloadable link will be produced instead of this reply.\n\n"
             . "Be concise, professional, and action-oriented. Use bullet points and bold for key figures. Never use filler or promise-style wording such as 'shortly', 'in a moment' or 'right away'; just give the answer. Stay focused on UBRA operations only.";
     }

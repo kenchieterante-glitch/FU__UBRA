@@ -3249,3 +3249,8 @@ body :is(.tp-footer, .rec-table-footer) { padding-right: 84px; }
     #vehiclesTable :is(th, td):first-child { padding-left: 12px !important; }
     #vehiclesTable :is(.status-badge, .gps-badge, .avail-badge) { min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; font-size: 10.5px; }
 }
+
+/* Mr. UBRA icon: white on maroon, like every other maroon button.
+   The picture is a black drawing on white; inverting it and blending with "screen" leaves only a white drawing. */
+.ai-fab img, .ai-fab-avatar img { filter: invert(1); mix-blend-mode: screen; }
+.ai-fab > i.bi { font-size: 26px; line-height: 1; }
