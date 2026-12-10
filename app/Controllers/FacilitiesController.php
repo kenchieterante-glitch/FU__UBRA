@@ -62,17 +62,52 @@ class FacilitiesController extends BaseController
         ]);
     }
 
+    /** Facilities list: every building from the database view, with its unit, custodian and open requests. */
     public function status()
     {
         if (!session()->get('isLoggedIn')) return redirect()->to('/login');
 
-        $cards = $this->statusCards();
+        $db = db_connect();
+        $rows = $db->query("SELECT v.building, v.open_repair_requests AS open_requests, v.urgent_repair_requests AS urgent_requests,
+                v.latest_safety_status AS safety_status, v.last_inspected_at, v.waste_kg_this_month, v.hazardous_kg_this_month,
+                d.department_id, u.name AS unit, d.asset_custodian, COALESCE(d.classification, 'Regular') AS classification
+            FROM vw_building_status v
+            LEFT JOIN facility_details d ON d.building = v.building
+            LEFT JOIN departments u ON u.id = d.department_id
+            ORDER BY v.building")->getResultArray();
 
-        return view('facilities/status', [
-            'title'   => 'Facilities Monitoring',
-            'pageCss' => 'safety.css',
-            'cards'   => $cards,
+        return view('facilities/list', [
+            'title'       => 'Facilities Monitoring',
+            'pageCss'     => 'safety.css',
+            'facilities'  => $rows,
+            'departments' => $db->table('departments')->orderBy('name')->get()->getResultArray(),
         ]);
+    }
+
+    /** Saves the unit / asset custodian / classification of one facility. */
+    public function saveDetails()
+    {
+        if (!session()->get('isLoggedIn')) return $this->response->setStatusCode(401)->setJSON(['ok' => false, 'message' => 'Please log in again.']);
+
+        $building = trim((string) $this->request->getPost('building'));
+        $db = db_connect();
+        if ($building === '' || !$db->table('vw_building_status')->where('building', $building)->countAllResults()) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => 'Unknown facility.']);
+        }
+        $dept = (int) $this->request->getPost('department_id');
+        if ($dept && !$db->table('departments')->where('id', $dept)->countAllResults()) $dept = 0;
+        $class = $this->request->getPost('classification') === 'Job Order' ? 'Job Order' : 'Regular';
+        $data = [
+            'building'        => $building,
+            'department_id'   => $dept ?: null,
+            'asset_custodian' => mb_substr(trim((string) $this->request->getPost('asset_custodian')), 0, 120) ?: null,
+            'classification'  => $class,
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ];
+        $exists = $db->table('facility_details')->where('building', $building)->countAllResults();
+        $exists ? $db->table('facility_details')->where('building', $building)->update($data) : $db->table('facility_details')->insert($data);
+
+        return $this->response->setJSON(['ok' => true, 'message' => 'Facility details saved.']);
     }
 
     // Every status box with the records behind it — used by the status page and by the dashboard boxes.

@@ -436,7 +436,7 @@ class JanitorialController extends BaseController
                 'description' => "Urgent cleaning assigned to {$staffName} for {$zone} ({$floor}) — needs cleaning ASAP.",
                 'recipient'   => $staffName,
                 'priority'    => 'CRITICAL',
-                'status'      => 'Pending',
+                'status'      => 'Active',
                 'is_read'     => 0,
                 'created_at'  => date('Y-m-d H:i:s'),
             ]);
@@ -484,7 +484,7 @@ class JanitorialController extends BaseController
                 'description' => "Shift for {$staffName} at {$zone} ({$floor}) was marked urgent — needs cleaning ASAP.",
                 'recipient'   => $staffName,
                 'priority'    => 'CRITICAL',
-                'status'      => 'Pending',
+                'status'      => 'Active',
                 'is_read'     => 0,
                 'created_at'  => date('Y-m-d H:i:s'),
             ]);

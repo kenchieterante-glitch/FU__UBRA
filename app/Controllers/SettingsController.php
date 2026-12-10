@@ -51,9 +51,36 @@ class SettingsController extends BaseController
         ];
 
         $data += (new \App\Controllers\RecordsController())->retentionPanelData();
+        $statusModel = new \App\Models\ModuleStatusModel();
+        $data['waste_statuses'] = $statusModel->activeFor('waste');
+        $data['module_statuses'] = [];
+        foreach (array_keys($statusModel::MODULES) as $module) $data['module_statuses'][$module] = $statusModel->activeFor($module);
+        $data['status_builtins'] = [];
+        foreach (array_keys($statusModel::MODULES) as $module) $data['status_builtins'][$module] = $statusModel->builtinsFor($module);
+        $data['canManageStatuses'] = $this->isAdministrator();
+
+        $data['forecast'] = in_array(strtolower((string) $this->session->get('role')), \App\Libraries\MaintenanceForecast::ROLES, true)
+            ? \App\Libraries\MaintenanceForecast::build() : null;
+
+        $data['pms_tasks'] = $data['pms_logs'] = [];
+        try {
+            $data['pms_tasks'] = $this->db->table('pms_schedules')->orderBy('next_due', 'ASC')->get()->getResultArray();
+            $data['pms_logs']  = $this->db->table('pms_logs')->orderBy('id', 'DESC')->limit(100)->get()->getResultArray();
+        } catch (\Throwable $e) {
+            // the tables are not there yet (migration not run)
+        }
+
+        // FU MIS sync: the administrator, or a role that looks after some personnel categories.
+        $role = strtolower((string) $this->session->get('role'));
+        $categories = \App\Libraries\PersonnelScope::categoriesFor($role);
+        $data['canSyncMis'] = $role === 'administrator' || $categories !== null;
+        $data['misSync'] = $data['canSyncMis'] ? (new \App\Libraries\MisPersonnelSync())->lastSync($categories) : null;
 
         return view('settings/index', $data);
     }
+
+    /** Choices for "Records per page" (Settings > General). 50 is the default. */
+    public const RECORDS_PER_PAGE_CHOICES = ['10', '20', '25', '50', '100', '200'];
 
     public function saveGeneral()
     {
@@ -62,6 +89,12 @@ class SettingsController extends BaseController
         $ok = true;
         foreach (['system_name','university','api_key'] as $key) {
             $ok = $this->upsertSetting($key, $this->request->getPost($key) ?? '') && $ok;
+        }
+
+        // Rows shown per page in every list; only the offered choices are accepted.
+        $perPage = (string) $this->request->getPost('records_per_page');
+        if (in_array($perPage, self::RECORDS_PER_PAGE_CHOICES, true)) {
+            $ok = $this->upsertSetting('records_per_page', $perPage) && $ok;
         }
 
         $this->session->setFlashdata($ok ? 'success' : 'error', $ok ? 'General settings saved.' : 'Some general settings could not be saved.');
@@ -103,14 +136,145 @@ class SettingsController extends BaseController
         if (!$this->session->get('isLoggedIn')) return redirect()->to('/login');
 
         $ok = true;
-        foreach (['notif_maintenance','notif_vehicle','notif_janitorial','notif_asset'] as $key) {
+        foreach (['notif_replacement','notif_maintenance','notif_vehicle','notif_janitorial','notif_asset'] as $key) {
             $ok = $this->upsertSetting($key, $this->request->getPost($key) ? '1' : '0') && $ok;
         }
-        $ok = $this->upsertSetting('reminder_days', $this->request->getPost('reminder_days') ?? '5') && $ok;
+        $days = (int) ($this->request->getPost('replace_alert_days') ?: 30);
+        $ok = $this->upsertSetting('replace_alert_days', (string) max(1, min(365, $days))) && $ok;
+        cache()->delete('replacement_sync_ran'); // check again on the next page, with the new settings
 
         $this->session->setFlashdata($ok ? 'success' : 'error', $ok ? 'Notification settings saved.' : 'Some notification settings could not be saved.');
         if ($ok) $this->logActivity('Settings', 'Updated notification settings');
         return redirect()->to('/settings');
+    }
+
+    private function isAdministrator(): bool
+    {
+        return strtolower((string) $this->session->get('role')) === 'administrator';
+    }
+
+    private function backToStatuses(string $type, string $message)
+    {
+        $this->session->setFlashdata($type, $message);
+        return redirect()->to('/settings#statuses');
+    }
+
+    // The name, meaning and colour typed in a status form, tidied up.
+    private function statusInput(): array
+    {
+        $color = (string) $this->request->getPost('color');
+
+        return [
+            'label'   => trim(preg_replace('/\s+/', ' ', (string) $this->request->getPost('label'))),
+            'meaning' => mb_substr(trim((string) $this->request->getPost('meaning')), 0, 160) ?: null,
+            'color'   => isset(\App\Models\ModuleStatusModel::COLORS[$color]) ? $color : 'blue',
+        ];
+    }
+
+    // Adds a status to a module.
+    public function addStatus()
+    {
+        if (!$this->session->get('isLoggedIn')) return redirect()->to('/login');
+        if (!$this->isAdministrator()) return $this->backToStatuses('error', 'Only an administrator can add statuses.');
+
+        $module = (string) $this->request->getPost('module');
+        if (!isset(\App\Models\ModuleStatusModel::MODULES[$module])) return $this->backToStatuses('error', 'That module does not take added statuses.');
+
+        $model = new \App\Models\ModuleStatusModel();
+        $data = $this->statusInput();
+        if ($problem = $model->nameProblem($module, $data['label'])) return $this->backToStatuses('error', $problem);
+
+        if (!$model->insert($data + ['module' => $module, 'created_at' => date('Y-m-d H:i:s')])) {
+            return $this->backToStatuses('error', 'The status could not be saved.');
+        }
+
+        $this->logActivity('Settings', "Added the {$module} status {$data['label']}");
+        return $this->backToStatuses('success', "Status \"{$data['label']}\" added.");
+    }
+
+    // Changes an added status (by id) or the wording of a built-in one (by builtin_key).
+    public function updateStatus()
+    {
+        if (!$this->session->get('isLoggedIn')) return redirect()->to('/login');
+        if (!$this->isAdministrator()) return $this->backToStatuses('error', 'Only an administrator can edit statuses.');
+
+        $model = new \App\Models\ModuleStatusModel();
+        $id = (int) $this->request->getPost('id');
+        $key = (string) $this->request->getPost('builtin_key');
+
+        if ($key !== '') {
+            $module = (string) $this->request->getPost('module');
+            if (!isset(\App\Models\ModuleStatusModel::BUILTINS[$module][$key])) return $this->backToStatuses('error', 'That status no longer exists.');
+            $status = $model->where('module', $module)->where('builtin_key', $key)->first();
+        } else {
+            $status = $model->where('builtin_key', null)->find($id);
+            if (!$status) return $this->backToStatuses('error', 'That status no longer exists.');
+            $module = $status['module'];
+        }
+
+        $data = $this->statusInput();
+        if ($key !== '') unset($data['color']); // built-in colours are fixed
+        if ($problem = $model->nameProblem($module, $data['label'], $key === '' ? $id : 0, $key)) return $this->backToStatuses('error', $problem);
+
+        $ok = $status
+            ? $model->update($status['id'], $data)
+            : $model->insert($data + ['module' => $module, 'builtin_key' => $key, 'created_at' => date('Y-m-d H:i:s')]);
+        if (!$ok) return $this->backToStatuses('error', 'The status could not be saved.');
+
+        // Records saved under the old name move to the new one.
+        $spec = \App\Models\ModuleStatusModel::MODULES[$module];
+        if ($key === '' && isset($spec['table']) && $status['label'] !== $data['label']) {
+            $this->db->table($spec['table'])->where($spec['column'], $status['label'])->update([$spec['column'] => $data['label']]);
+        }
+
+        $this->logActivity('Settings', "Edited the {$module} status {$data['label']}");
+        return $this->backToStatuses('success', "Status \"{$data['label']}\" saved.");
+    }
+
+    // Deletes (or restores) a built-in status: it is no longer offered in the drop-downs, and records keep it.
+    public function toggleBuiltin()
+    {
+        if (!$this->session->get('isLoggedIn')) return redirect()->to('/login');
+        if (!$this->isAdministrator()) return $this->backToStatuses('error', 'Only an administrator can delete statuses.');
+
+        $module = (string) $this->request->getPost('module');
+        $key = (string) $this->request->getPost('builtin_key');
+        $model = new \App\Models\ModuleStatusModel();
+        $b = $model->builtinsFor($module)[$key] ?? null;
+        if (!$b || $b['locked']) return $this->backToStatuses('error', 'The system sets that status itself, so it cannot be deleted.');
+
+        $restore = (bool) $this->request->getPost('restore');
+        $row = $model->where('module', $module)->where('builtin_key', $key)->first();
+        $mark = ['color' => $restore ? '' : 'deleted'];
+        $ok = $row
+            ? $model->update($row['id'], $mark)
+            : $model->insert($mark + ['module' => $module, 'builtin_key' => $key, 'label' => $b['label'], 'created_at' => date('Y-m-d H:i:s')]);
+        if (!$ok) return $this->backToStatuses('error', 'The status could not be saved.');
+
+        $done = $restore ? 'restored' : 'deleted';
+        $this->logActivity('Settings', ucfirst($done) . " the {$module} status {$b['label']}");
+        return $this->backToStatuses('success', "Status \"{$b['label']}\" {$done}.");
+    }
+
+    // Deletes an added status for good. Records using it go back to the default (or automatic) status.
+    public function removeStatus($id)
+    {
+        if (!$this->session->get('isLoggedIn')) return redirect()->to('/login');
+        if (!$this->isAdministrator()) return $this->backToStatuses('error', 'Only an administrator can delete statuses.');
+
+        $model = new \App\Models\ModuleStatusModel();
+        $status = $model->where('builtin_key', null)->find((int) $id);
+        if (!$status) return $this->backToStatuses('error', 'That status no longer exists.');
+
+        $spec = \App\Models\ModuleStatusModel::MODULES[$status['module']] ?? [];
+        if ($status['module'] === 'waste') {
+            $this->db->table('waste_station_status')->where('status_id', $status['id'])->delete();
+        } elseif (isset($spec['table'])) {
+            $this->db->table($spec['table'])->where($spec['column'], $status['label'])->update([$spec['column'] => $spec['default']]);
+        }
+        $model->delete($status['id']);
+        $this->logActivity('Settings', "Deleted the {$status['module']} status {$status['label']}");
+        return $this->backToStatuses('success', "Status \"{$status['label']}\" deleted.");
     }
 
     public function saveRoles()
@@ -228,6 +392,7 @@ class SettingsController extends BaseController
             'university'        => 'Foundation University',
             'api_key'           => '',
             'ai_api_key'        => '',
+            'records_per_page'  => '10',
             'smtp_host'         => 'smtp.gmail.com',
             'smtp_port'         => '587',
             'smtp_user'         => '',
@@ -238,7 +403,8 @@ class SettingsController extends BaseController
             'notif_vehicle'     => '1',
             'notif_janitorial'  => '1',
             'notif_asset'       => '1',
-            'reminder_days'     => '5',
+            'notif_replacement' => '1',
+            'replace_alert_days' => '30',
         ];
 
         try {

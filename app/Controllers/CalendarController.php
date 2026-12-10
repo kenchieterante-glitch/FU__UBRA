@@ -202,7 +202,7 @@ class CalendarController extends BaseController
             'description' => "Reminder: {$title}",
             'recipient'   => $recipient,
             'priority'    => 'ROUTINE',
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);
@@ -303,7 +303,7 @@ class CalendarController extends BaseController
             'description' => ($urgent ? "Urgent cleaning" : 'Cleaning') . " scheduled for {$zone} {$dateRangeText}." . ($notes !== '' ? " Notes: {$notes}" : ''),
             'recipient'   => $staffName,
             'priority'    => $urgent ? 'CRITICAL' : 'ROUTINE',
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);
@@ -359,7 +359,7 @@ class CalendarController extends BaseController
             'description' => "{$issue} — {$woNumber} logged for {$location} on {$niceDate}." . ($notes !== '' ? " Notes: {$notes}" : ''),
             'recipient'   => 'Maintenance Team',
             'priority'    => 'ROUTINE',
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);

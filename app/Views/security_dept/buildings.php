@@ -41,7 +41,7 @@ $statusLabel = fn($s) => $s === 'New' ? 'Good' : $s;
           <div class="filter-row">
             <label for="bldgStatus">Status</label>
             <select id="bldgStatus" onchange="applyBldgFilters()">
-              <option value="">All buildings</option>
+              <option value="">All Statuses</option>
               <option value="attention">Need attention</option>
               <option value="ok">All extinguishers good</option>
               <option value="none">No extinguisher</option>

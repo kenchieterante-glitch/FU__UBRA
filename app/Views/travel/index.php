@@ -81,6 +81,15 @@
                         </select>
                       </div>
                       <div class="filter-row">
+                        <label for="tripFrom">Date range</label>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                          <input type="date" id="tripFrom" value="<?= esc(date('Y-m-01'), 'attr') ?>" onchange="filterTable()" aria-label="From date" title="From: first day of this month">
+                          <span style="opacity:.6;">to</span>
+                          <input type="date" id="tripTo" value="<?= esc(date('Y-m-d'), 'attr') ?>" onchange="filterTable()" aria-label="To date" title="To: today">
+                        </div>
+                        <button type="button" class="link-btn" style="margin-top:6px;background:none;border:0;padding:0;color:var(--maroon);font-weight:600;cursor:pointer;font-size:12px;" onclick="document.getElementById('tripFrom').value='';document.getElementById('tripTo').value='';filterTable();">Show all dates</button>
+                      </div>
+                      <div class="filter-row">
                         <label id="tripSortLabel">Sort By</label>
                         <div class="dd-select" id="tripSortDD" data-onchange="applyTripSort">
                           <button type="button" class="dd-select-trigger" onclick="toggleDDSelect('tripSortDD')" aria-haspopup="listbox" aria-expanded="false">
@@ -103,6 +112,10 @@
                 </div>
             </div>
 
+            <div id="tripRangeNote" style="display:none;padding:8px 16px;font-size:12px;border-bottom:1px solid var(--line);background:var(--bg-subtle);">
+              Showing trips from <strong id="tripRangeText"></strong>.
+              <button type="button" style="background:none;border:0;padding:0;margin-left:6px;color:var(--maroon);font-weight:700;cursor:pointer;font-size:12px;" onclick="document.getElementById('tripFrom').value='';document.getElementById('tripTo').value='';filterTable();">Show all dates</button>
+            </div>
             <div class="table-scroll">
                 <table class="travel-table" id="travelTable">
                     <thead>
@@ -410,11 +423,20 @@ document.querySelectorAll('#tripTabs .stat-card-clickable').forEach(card => {
 function filterTable() {
     const search = document.getElementById('searchInput').value.toLowerCase();
     const status = document.getElementById('tripStatus').value;
+    const from = document.getElementById('tripFrom').value; // the date range starts as this month, up to today
+    const to = document.getElementById('tripTo').value;
+    const dayText = d => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+    document.getElementById('tripRangeNote').style.display = (from || to) ? '' : 'none';
+    document.getElementById('tripRangeText').textContent = (from ? dayText(from) : 'the beginning') + ' to ' + (to ? dayText(to) : 'the latest');
+    const inRange = row => {
+        const day = (row.dataset.date || '').slice(0, 10);
+        return (!from || day >= from) && (!to || day <= to);
+    };
     const category = key => row => row.dataset.category === key;
 
     fuStatCards({
         rows: document.querySelectorAll('#travelTable tbody tr[data-category]'),
-        inScope: row => (!status || row.dataset.status === status) && (!search || (row.textContent || '').toLowerCase().includes(search)),
+        inScope: row => (!status || row.dataset.status === status) && inRange(row) && (!search || (row.textContent || '').toLowerCase().includes(search)),
         tests: { requests: null, pending: category('pending'), today: category('today'), completed: category('completed') },
         selected: activeTripTab,
         show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
@@ -441,6 +463,8 @@ function applyTripSort(value) {
     rows.forEach(row => body.appendChild(row));
     filterTable(); // keeps the page numbers in step with the new order
 }
+
+filterTable(); // applies the starting date range (this month, up to today) on page load
 
 // ── Date / Time formatters ─────────────────────────────────────
 function formatDate(d) {

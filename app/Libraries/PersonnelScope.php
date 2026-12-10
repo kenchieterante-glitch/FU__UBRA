@@ -40,6 +40,18 @@ class PersonnelScope
         'security'     => 'Security',
     ];
 
+    /** Groups (the old Drivers / Janitors / ... tabs) this role may filter by: key => label. */
+    public static function groupLabels(string $role): array
+    {
+        $allowed = self::categoriesFor($role);
+
+        return array_filter(
+            self::CATEGORY_LABELS,
+            static fn($label, $key) => $allowed === null || in_array($key, $allowed, true),
+            ARRAY_FILTER_USE_BOTH
+        );
+    }
+
     /**
      * Pages offered in the Category dropdown for this role: path => ['label', 'sub'].
      * 'sub' marks the Maintenance trades listed under Maintenance.

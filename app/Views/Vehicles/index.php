@@ -85,6 +85,7 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
               <option value="Maintenance">Maintenance</option>
               <option value="Reserved">Reserved</option>
               <option value="Inactive">Inactive</option>
+              <?= \App\Models\ModuleStatusModel::options('vehicle') ?>
             </select>
           </div>
           <div class="filter-row">
@@ -187,7 +188,7 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
         </div>
         <div class="edit-field">
           <label>Type</label>
-          <input type="text" name="type" id="vdEditType">
+          <input type="text" name="type" id="vdEditType" list="vehicleTypeList" autocomplete="off">
         </div>
         <div class="edit-field">
           <label>Driver</label>
@@ -225,6 +226,7 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
             <option>Completed</option>
             <option>Due Soon</option>
             <option>Expired</option>
+          <?= \App\Models\ModuleStatusModel::options('inspection') ?>
           </select>
         </div>
         <div class="edit-field">
@@ -235,6 +237,7 @@ $vehicle_details_json = $vehicle_details_json ?? '{}';
             <option>Maintenance</option>
             <option>Reserved</option>
             <option>Inactive</option>
+          <?= \App\Models\ModuleStatusModel::options('vehicle') ?>
           </select>
         </div>
       </div>
@@ -258,6 +261,34 @@ function esc(s) {
 let vehicleDetails = <?= $vehicle_details_json ?? '{}' ?>;
 
 let currentDetailVehicleId = null;
+
+// Notes people have posted on a vehicle, newest first.
+function renderVehicleNotes(notes) {
+  if (!notes || !notes.length) return '<div class="vd-note-empty">No notes yet.</div>';
+  return notes.map(n => `<div class="vd-note"><div class="vd-note-text">${esc(n.note)}</div><div class="vd-note-meta">${esc(n.by)} &middot; ${esc(n.at)}</div></div>`).join('');
+}
+
+async function postVehicleNote(id) {
+  const box = document.getElementById('vdNoteText');
+  const btn = document.getElementById('vdNoteBtn');
+  const text = box.value.trim();
+  if (!text) { uiToast('Write a note first.', true); return; }
+  btn.disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append('note', text);
+    const res = await fetch(`<?= base_url('vehicles/notes/') ?>${id}`, { method: 'POST', headers: csrfHeaders(), body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) { uiToast(data.error || 'The note could not be saved.', true); return; }
+    const v = vehicleDetails[id];
+    v.notes = [data.note].concat(v.notes || []);
+    box.value = '';
+    document.getElementById('vdNoteList').innerHTML = renderVehicleNotes(v.notes);
+    uiToast('Note posted.');
+  } finally {
+    btn.disabled = false;
+  }
+}
 
 function openVehicleDetail(id) {
   const v = vehicleDetails[id];
@@ -312,6 +343,15 @@ function openVehicleDetail(id) {
           <tbody>${fuelRows}</tbody>
         </table>
       </div>
+    </div>
+
+    <div class="detail-section">
+      <div class="detail-section-title">Notes</div>
+      <div class="vd-note-form">
+        <textarea id="vdNoteText" rows="2" maxlength="1000" placeholder="Write a note about this vehicle…"></textarea>
+        <button type="button" class="btn-add" id="vdNoteBtn" onclick="postVehicleNote(${id})">Post note</button>
+      </div>
+      <div id="vdNoteList">${renderVehicleNotes(v.notes)}</div>
     </div>
 
     <div class="detail-section">
@@ -538,7 +578,13 @@ setInterval(refreshVehicles, 20000);
       <label>Plate Number <span class="required-mark">*</span></label>
       <input type="text" name="plate_no" placeholder="e.g. ABC-1234" required>
       <label>Type</label>
-      <input type="text" name="type" placeholder="e.g. Van">
+      <input type="text" name="type" placeholder="e.g. Van" list="vehicleTypeList" autocomplete="off">
+      <?php /* Types already used by registered vehicles, offered as suggestions while typing */ ?>
+      <datalist id="vehicleTypeList">
+        <?php foreach (array_values(array_unique(array_filter(array_map(static fn($v) => trim((string) ($v['type'] ?? '')), $vehicles ?? [])))) as $typeName): ?>
+          <option value="<?= esc($typeName, 'attr') ?>"></option>
+        <?php endforeach; ?>
+      </datalist>
       <label>Driver</label>
       <select name="driver_id">
         <option value="">— Unassigned —</option>
@@ -566,6 +612,7 @@ setInterval(refreshVehicles, 20000);
         <option>Completed</option>
         <option selected>Due Soon</option>
         <option>Expired</option>
+      <?= \App\Models\ModuleStatusModel::options('inspection') ?>
       </select>
       <label>Availability</label>
       <select name="availability">
@@ -574,6 +621,7 @@ setInterval(refreshVehicles, 20000);
         <option>Maintenance</option>
         <option>Reserved</option>
         <option>Inactive</option>
+      <?= \App\Models\ModuleStatusModel::options('vehicle') ?>
       </select>
       <div class="modal-actions">
         <button type="button" onclick="document.getElementById('addModal').style.display='none'">Cancel</button>

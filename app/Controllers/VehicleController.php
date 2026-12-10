@@ -9,6 +9,7 @@ use App\Models\PersonnelModel;
 use App\Models\DepartmentModel;
 use App\Models\FuelLogModel;
 use App\Models\TravelModel;
+use App\Models\VehicleNoteModel;
 
 class VehicleController extends BaseController
 {
@@ -18,6 +19,7 @@ class VehicleController extends BaseController
     protected $departmentModel;
     protected $fuelLogModel;
     protected $travelModel;
+    protected $noteModel;
 
     public function __construct()
     {
@@ -27,6 +29,7 @@ class VehicleController extends BaseController
         $this->departmentModel = new DepartmentModel();
         $this->fuelLogModel = new FuelLogModel();
         $this->travelModel = new TravelModel();
+        $this->noteModel = new VehicleNoteModel();
     }
 
     // Vehicle Management dashboard: the whole fleet at a glance, each box opens its own list.
@@ -150,6 +153,8 @@ class VehicleController extends BaseController
             ];
         }
 
+        $notesByVehicle = $this->noteModel->groupedByVehicle();
+
         $vehicleDetails = [];
         foreach ($vehicles as $v) {
             $fuelLogs = $this->fuelLogModel->getForVehicle((int) $v['id']);
@@ -174,6 +179,7 @@ class VehicleController extends BaseController
                     'by'      => $f['logged_by'],
                 ], array_reverse($fuelLogs)),
                 'trips' => array_slice($tripsByVehicle[$v['id']] ?? [], 0, 10),
+                'notes' => $notesByVehicle[$v['id']] ?? [],
             ];
         }
 
@@ -330,6 +336,42 @@ class VehicleController extends BaseController
 
     // Logs a refuel (odometer reading + liters filled) so the fuel-need
     // prediction has real history to compute an average consumption rate from.
+    /** POST vehicles/notes/{id} - a note posted on a vehicle record. Answers with the saved note as JSON. */
+    public function addNote($vehicleId)
+    {
+        if (!session()->get('isLoggedIn')) {
+            return $this->response->setStatusCode(401)->setJSON(['ok' => false, 'error' => 'Please sign in again.']);
+        }
+        $vehicle = $this->vehicleModel->find($vehicleId);
+        if (!$vehicle) {
+            return $this->response->setStatusCode(404)->setJSON(['ok' => false, 'error' => 'That vehicle was not found.']);
+        }
+
+        $text = trim((string) $this->request->getPost('note'));
+        if ($text === '') {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'error' => 'Write a note first.']);
+        }
+        if (mb_strlen($text) > 1000) {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'error' => 'A note can be up to 1000 characters.']);
+        }
+
+        $row = [
+            'vehicle_id' => (int) $vehicleId,
+            'note'       => $text,
+            'posted_by'  => (string) (session()->get('full_name') ?? session()->get('emp_id') ?? 'Unknown'),
+            'created_at' => date('Y-m-d H:i:s'),
+        ];
+        try {
+            $this->noteModel->insert($row);
+        } catch (\Throwable $e) {
+            log_message('error', 'Vehicle note not saved: ' . $e->getMessage());
+            return $this->response->setStatusCode(500)->setJSON(['ok' => false, 'error' => 'The note could not be saved.']);
+        }
+        $this->logActivity('Vehicle', 'Posted a note on ' . $vehicle['vehicle_name'] . ' (' . $vehicle['plate_no'] . ')');
+
+        return $this->response->setJSON(['ok' => true, 'note' => VehicleNoteModel::format($row)]);
+    }
+
     public function logFuel($vehicleId)
     {
         $odometer = $this->request->getPost('odometer_km');

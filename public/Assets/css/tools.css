@@ -5,13 +5,6 @@
     margin-bottom: 20px;
 }
 
-/* Keep all 6 stat cards on a single row at the standard 165px size
-   instead of wrapping to a second line (same approach used for
-   Dashboard/GPS's .gps-wrapper .stat-cards). */
-#toolsStatCards {
-    flex-wrap: nowrap;
-}
-
 .text-warn {
     color: #d97706;
     font-weight: 700;
@@ -160,9 +153,8 @@
     color: #3c4043;
 }
 
+/* No height limit: lists are paged, so they never scroll up and down inside their own box */
 .tools-table-scroll {
-    max-height: 520px;
-    overflow-y: auto;
     overflow-x: auto;
 }
 

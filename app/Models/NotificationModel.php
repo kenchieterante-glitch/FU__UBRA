@@ -11,6 +11,63 @@ class NotificationModel extends Model
         'category', 'description', 'recipient', 'priority', 'status', 'channel', 'is_read', 'read_at', 'created_at'
     ];
 
+    /** A notification is either Active (still needs action) or Inactive (dealt with). */
+    public const STATUS_ACTIVE   = 'Active';
+    public const STATUS_INACTIVE = 'Inactive';
+
+    // Statuses older records may still carry: these all mean "waiting for action".
+    private const ACTIVE_LIKE = ['active', 'pending', 'notified', ''];
+
+    public static function isActiveStatus(?string $status): bool
+    {
+        return in_array(strtolower(trim((string) $status)), self::ACTIVE_LIKE, true);
+    }
+
+    /** Active, Inactive, or Draft (a message still being written, not yet an alert). */
+    public static function normalizeStatus(?string $status): string
+    {
+        if (strtolower(trim((string) $status)) === 'draft') {
+            return 'Draft';
+        }
+        return self::isActiveStatus($status) ? self::STATUS_ACTIVE : self::STATUS_INACTIVE;
+    }
+
+    // Settings > Notifications switches: which categories each one shows or hides.
+    public const TYPE_TOGGLES = [
+        'notif_maintenance' => ['Maintenance Scheduled', 'Aircon Needs Cleaning', 'Air-Con Cleaning', 'Aircon Unit Registered',
+                                'Fire Extinguisher Expiring Soon', 'Fire Extinguisher Installed', 'Motor Pool Work Order',
+                                'Equipment Needs Repair', 'Vehicle Service Due', 'Preventive Maintenance Due'],
+        'notif_replacement' => ['Safety Equipment Replacement'],
+        'notif_vehicle'     => ['Vehicle Inspection', 'Vehicle Expiry', 'Trip Ticket Request', 'Trip Ticket Assignment', 'Travel Reminder'],
+        'notif_janitorial'  => ['Janitorial Assignment', 'Cleaning Scheduled', 'Urgent Cleaning Scheduled', 'Consumable Low Stock'],
+        'notif_asset'       => ['Tool Borrowed', 'Tool Due Soon', 'Tool Overdue', 'Sports Equipment Borrowed',
+                                'Sports Equipment Due Soon', 'Sports Equipment Overdue'],
+    ];
+
+    public const REPLACEMENT_CATEGORY = 'Safety Equipment Replacement';
+
+    private static ?array $hiddenCategories = null;
+
+    /** Categories switched off in Settings > Notifications. */
+    public static function hiddenCategories(): array
+    {
+        if (self::$hiddenCategories !== null) {
+            return self::$hiddenCategories;
+        }
+        $hidden = [];
+        try {
+            $rows = db_connect()->table('system_settings')->whereIn('setting_key', array_keys(self::TYPE_TOGGLES))->get()->getResultArray();
+            foreach ($rows as $r) {
+                if ((string) $r['setting_value'] === '0') {
+                    $hidden = array_merge($hidden, self::TYPE_TOGGLES[$r['setting_key']]);
+                }
+            }
+        } catch (\Throwable $e) {
+            // no settings yet: everything stays visible
+        }
+        return self::$hiddenCategories = $hidden;
+    }
+
     // Category -> module, matching the same mapping the Notification Center
     // view uses to route a row click to its owning page. Shared single
     // source of truth for scoping notifications to a restricted role's
@@ -41,6 +98,8 @@ class NotificationModel extends Model
         'Air-Con Cleaning'                 => 'aircon',
         'Fire Extinguisher Installed'      => 'firesafety',
         'Fire Extinguisher Expiring Soon'  => 'firesafety',
+        'Safety Equipment Replacement'     => 'firesafety',
+        'Preventive Maintenance Due'       => 'safety',
         'Aircon Unit Registered'           => 'aircon',
         'Aircon Needs Cleaning'            => 'aircon',
         'Maintenance Scheduled'            => 'safety',
@@ -85,6 +144,8 @@ class NotificationModel extends Model
         'Equipment Needs Repair'          => ['Equipment', 'Motor Pool'],
         'Fire Extinguisher Installed'     => ['Safety and Security', 'Fire Safety'],
         'Fire Extinguisher Expiring Soon' => ['Safety and Security', 'Fire Safety'],
+        'Safety Equipment Replacement'    => ['Safety and Security', 'Fire Safety'],
+        'Preventive Maintenance Due'      => ['Facilities', 'Repairs & Aircon'],
     ];
 
     // Only roles with a restricted sidebar are scoped here — everyone else
@@ -116,6 +177,12 @@ class NotificationModel extends Model
     // silently hidden.
     public static function scopeToRole(array $rows, string $role): array
     {
+        // Types switched off in Settings are left out for everyone.
+        $hidden = self::hiddenCategories();
+        if ($hidden) {
+            $rows = array_values(array_filter($rows, fn($n) => !in_array($n['category'] ?? '', $hidden, true)));
+        }
+
         $allowed = self::allowedModulesForRole($role);
         if ($allowed === null) {
             return $rows;
@@ -128,17 +195,30 @@ class NotificationModel extends Model
     }
 
     /**
+     * Has this alert already been raised? True while one is still Active, or if one was raised in the
+     * last 7 days (so verifying an alert does not bring the same one straight back on the next check).
+     * $needle is matched inside the description, or must equal it when $exact is set.
+     */
+    public function alreadyRaised(string $category, string $needle, bool $exact = false): bool
+    {
+        $b = $this->where('category', $category);
+        $exact ? $b->where('description', $needle) : $b->like('description', $needle);
+
+        return $b->groupStart()
+                    ->whereIn('status', ['Active', 'Pending', 'Notified', ''])
+                    ->orWhere('created_at >=', date('Y-m-d H:i:s', strtotime('-7 days')))
+                 ->groupEnd()
+                 ->countAllResults() > 0;
+    }
+
+    /**
      * Inserts a notification unless an identical unread one (same category +
      * description) is already waiting, so repeated syncs / re-scans don't
      * pile up duplicates.
      */
-    public function notifyOnce(string $category, string $description, string $recipient, string $priority, string $status = 'Pending'): void
+    public function notifyOnce(string $category, string $description, string $recipient, string $priority, string $status = 'Active'): void
     {
-        $exists = $this->where('category', $category)
-                       ->where('description', $description)
-                       ->where('is_read', 0)
-                       ->countAllResults();
-        if ($exists) {
+        if ($this->alreadyRaised($category, $description, true)) {
             return;
         }
 
@@ -205,6 +285,107 @@ class NotificationModel extends Model
         }
     }
 
+    /** How many days ahead to warn about safety equipment (Settings > Notifications). 30 unless changed. */
+    public static function replacementLeadDays(): int
+    {
+        try {
+            $row = db_connect()->table('system_settings')->where('setting_key', 'replace_alert_days')->get()->getRowArray();
+        } catch (\Throwable $e) {
+            $row = null;
+        }
+
+        return $row ? max(1, min(365, (int) $row['setting_value'])) : 30;
+    }
+
+    /**
+     * Safety equipment that has passed, or is close to, its replacement date. One alert per building,
+     * kept up to date, so a hundred items do not become a hundred alerts.
+     */
+    public function syncReplacementAlerts(): void
+    {
+        $cache = cache();
+        if ($cache->get('replacement_sync_ran') || in_array(self::REPLACEMENT_CATEGORY, self::hiddenCategories(), true)) {
+            return;
+        }
+        $cache->save('replacement_sync_ran', 1, 300);
+
+        try {
+            $items = (new \App\Controllers\SecurityDeptController())->equipmentRows();
+        } catch (\Throwable $e) {
+            log_message('error', 'Replacement alerts: ' . $e->getMessage());
+            return;
+        }
+
+        $days  = self::replacementLeadDays();
+        $today = date('Y-m-d');
+        $limit = date('Y-m-d', strtotime("+{$days} days"));
+        $byBuilding = [];
+        foreach ($items as $item) {
+            $date = $item['expires'] ?? null;
+            if (!$date || $date > $limit) continue;
+            $when = $date < $today ? 'expired' : 'soon';
+            $building = $item['building'] ?: 'Unknown building';
+            // the same building may be typed with different capitals
+            $key = strtolower(trim($building));
+            $byBuilding[$key]['name'] ??= $building;
+            $byBuilding[$key][$when][] = $item['type'];
+        }
+
+        $list = fn(array $types) => implode(', ', array_map(fn($type, $n) => "{$n} {$type}", array_keys(array_count_values($types)), array_count_values($types)));
+        foreach ($byBuilding as $found) {
+            $building = $found['name'];
+            $parts = [];
+            if (!empty($found['expired'])) $parts[] = 'replace now: ' . $list($found['expired']);
+            if (!empty($found['soon']))    $parts[] = "due within {$days} days: " . $list($found['soon']);
+            $text = "{$building}: " . implode('; ', $parts) . '.';
+            $priority = empty($found['expired']) ? 'MODERATE' : 'CRITICAL';
+
+            $open = $this->where('category', self::REPLACEMENT_CATEGORY)->like('description', "{$building}:", 'after')
+                         ->whereIn('status', ['Active', 'Pending', 'Notified', ''])->first();
+            if ($open) {
+                if ($open['description'] !== $text) $this->update($open['id'], ['description' => $text, 'priority' => $priority]);
+                continue;
+            }
+            $this->notifyOnce(self::REPLACEMENT_CATEGORY, $text, 'Safety Team', $priority);
+        }
+
+        // A building with nothing left to replace has its alert closed.
+        foreach ($this->where('category', self::REPLACEMENT_CATEGORY)->whereIn('status', ['Active', 'Pending', 'Notified', ''])->findAll() as $alert) {
+            if (!isset($byBuilding[strtolower(explode(':', $alert['description'], 2)[0])])) $this->update($alert['id'], ['status' => self::STATUS_INACTIVE]);
+        }
+    }
+
+    /** One alert per PMS task that is due soon or overdue; closed once the task is done, changed or deleted. */
+    public function syncPmsAlerts(): void
+    {
+        $cache = cache();
+        if ($cache->get('pms_sync_ran') || in_array('Preventive Maintenance Due', self::hiddenCategories(), true)) {
+            return;
+        }
+        $cache->save('pms_sync_ran', 1, 300);
+
+        try {
+            $tasks = db_connect()->table('pms_schedules')->get()->getResultArray();
+        } catch (\Throwable $e) {
+            return; // the table is not there yet (migration not run)
+        }
+
+        $today = date('Y-m-d');
+        $current = [];
+        foreach ($tasks as $t) {
+            if ($t['next_due'] > date('Y-m-d', strtotime("+{$t['remind_days']} days"))) continue;
+            $where = $t['area'] ? " ({$t['area']})" : '';
+            $due = date('M j, Y', strtotime($t['next_due']));
+            $text = "PMS: {$t['title']}{$where} " . ($t['next_due'] < $today ? "was due on {$due}." : "is due on {$due}.");
+            $current[$text] = true;
+            $this->notifyOnce('Preventive Maintenance Due', $text, 'Maintenance Team', $t['next_due'] < $today ? 'CRITICAL' : 'MODERATE');
+        }
+
+        foreach ($this->where('category', 'Preventive Maintenance Due')->whereIn('status', ['Active', 'Pending', 'Notified', ''])->findAll() as $alert) {
+            if (!isset($current[$alert['description']])) $this->update($alert['id'], ['status' => self::STATUS_INACTIVE]);
+        }
+    }
+
     /**
      * Raises "due soon" (due today or tomorrow) and "overdue" alerts for every
      * open, non-consumable borrow - tools and sports equipment alike. Runs
@@ -256,7 +437,14 @@ class NotificationModel extends Model
 
     public function getAllSorted()
     {
-        return $this->where('status !=', 'Draft')->orderBy('created_at', 'DESC')->findAll();
+        $rows = $this->where('status !=', 'Draft')->orderBy('created_at', 'DESC')->findAll();
+        // Older rows may carry other words (Pending, Verified...): everyone sees only Active or Inactive.
+        foreach ($rows as &$r) {
+            $r['status'] = self::normalizeStatus($r['status'] ?? '');
+        }
+        unset($r);
+
+        return $rows;
     }
 
     public function getDrafts()

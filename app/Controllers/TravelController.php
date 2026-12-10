@@ -240,7 +240,8 @@ class TravelController extends BaseController
             if ($vehicle && $vehicle['availability'] === 'In Use') {
                 return redirect()->to('/travel')->with('error', 'That vehicle is already in use on another trip.');
             }
-            if ($vehicle && in_array($vehicle['availability'], ['Maintenance', 'Inactive'], true)) {
+            if ($vehicle && (in_array($vehicle['availability'], ['Maintenance', 'Inactive'], true)
+                    || isset(\App\Models\ModuleStatusModel::added('vehicle')[$vehicle['availability']]))) {
                 return redirect()->to('/travel')->with('error', "That vehicle is not available ({$vehicle['availability']}).");
             }
             $data['assigned_vehicle_id'] = $vehicleId;

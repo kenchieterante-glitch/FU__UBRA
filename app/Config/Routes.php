@@ -80,6 +80,7 @@ $routes->post('security-dept/markers', 'SecurityDeptController::storeMarker');
 $routes->post('security-dept/markers/(:num)/status', 'SecurityDeptController::markerStatus/$1');
 $routes->post('security-dept/markers/(:num)/delete', 'SecurityDeptController::deleteMarker/$1');
 $routes->post('security-dept/equipment', 'SecurityDeptController::storeEquipment');
+$routes->post('security-dept/replacements', 'SecurityDeptController::storeReplacement');
 $routes->post('security-dept/inspections', 'SecurityDeptController::storeInspection');
 
 // Asset Acquisition and Monitoring Department
@@ -100,10 +101,12 @@ $routes->get('sports-dept/(:segment)', 'SportsDeptController::index/$1');
 $routes->post('sports-dept/equipment', 'SportsDeptController::storeEquipment');
 $routes->get('facilities', 'FacilitiesController::overview');
 $routes->get('facilities/status', 'FacilitiesController::status');
+$routes->post('facilities/details', 'FacilitiesController::saveDetails');
 $routes->get('facilities/waste', 'WasteController::index');
 // Disposal now lives under Reports; keep old links working.
 $routes->get('facilities/disposal', static fn () => redirect()->to(base_url('reports?view=disposal')));
 $routes->post('facilities/waste/log', 'WasteController::log');
+$routes->post('facilities/waste/status', 'WasteController::setStatus');
 $routes->get('facilities/(:segment)', 'FacilitiesController::index/$1');
 $routes->post('facilities/work-orders', 'FacilitiesController::store');
 $routes->post('facilities/work-orders/(:num)/status', 'FacilitiesController::updateStatus/$1');
@@ -224,6 +227,7 @@ $routes->post('vehicles/add',          'VehicleController::add');
 $routes->post('vehicles/edit/(:num)',  'VehicleController::edit/$1');
 $routes->post('vehicles/delete/(:num)','VehicleController::delete/$1');
 $routes->post('vehicles/logFuel/(:num)', 'VehicleController::logFuel/$1');
+$routes->post('vehicles/notes/(:num)', 'VehicleController::addNote/$1');
 
 // ============================================================
 // DRIVER'S TRIP TICKET
@@ -256,6 +260,7 @@ $routes->post('gps/logPing',             'GPSController::logPing');
 // ============================================================
 $routes->get ('safety',                        'SafetyController::index');
 $routes->get ('safety/floor-plans',            'SafetyController::floorPlans');
+$routes->post('safety/replacements',            'SecurityDeptController::storeReplacement');
 $routes->get ('safety/guard-dashboard',        'SafetyController::guardDashboard');
 $routes->get ('safety/keylogs',                'SafetyController::keylogs');
 $routes->get ('safety/keylogs/lookup/(:any)',  'SafetyController::lookupBorrower/$1');
@@ -330,8 +335,16 @@ $routes->post('settings/saveAI',          'SettingsController::saveAI');
 $routes->post('settings/saveEmail',       'SettingsController::saveEmail');
 $routes->post('settings/saveNotifications','SettingsController::saveNotifications');
 $routes->post('settings/saveRoles',       'SettingsController::saveRoles');
+$routes->post('settings/statuses/add',    'SettingsController::addStatus');
+$routes->post('settings/statuses/update', 'SettingsController::updateStatus');
+$routes->post('settings/statuses/builtin', 'SettingsController::toggleBuiltin');
+$routes->post('settings/statuses/remove/(:num)','SettingsController::removeStatus/$1');
 $routes->post('settings/addUser',         'SettingsController::addUser');
 $routes->post('settings/deleteUser/(:num)','SettingsController::deleteUser/$1');
+$routes->post('settings/pms/analyze',     'UbraController::analyzeMaintenance');
+$routes->post('settings/pms/save',        'PmsController::save');
+$routes->post('settings/pms/done/(:num)',  'PmsController::done/$1');
+$routes->post('settings/pms/delete/(:num)','PmsController::delete/$1');
 $routes->get ('settings/getSetting/(:any)','SettingsController::getSetting/$1');
 
 // ============================================================
@@ -341,7 +354,7 @@ $routes->get ('records', 'RecordsController::index');
 $routes->post('records/markForDisposal/(:any)/(:num)', 'RecordsController::markForDisposal/$1/$2');
 $routes->post('records/authorizeDisposal', 'RecordsController::authorizeDisposal');
 $routes->post('records/retention', 'RecordsController::saveRetention');
-$routes->post('records/purge-archive', 'RecordsController::purgeArchive');
+$routes->post('records/purge-archive', 'RecordsController::purgeArchive'); // answers that archived records are kept
 $routes->post('records/bulk', 'RecordsController::bulk');
 $routes->get ('records/export/(:any)', 'RecordsController::exportReport/$1');
 

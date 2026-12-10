@@ -22,6 +22,7 @@ $recordList = $recordList ?? ($records ?? []);
             <td><?= esc($r['borrower'] ?? 'Not on record') ?></td>
             <td><?= !empty($r['borrowed_date']) ? esc(date('M j, Y', strtotime($r['borrowed_date']))) : '—' ?></td>
             <td><?= !empty($r['expected_return']) ? esc(date('M j, Y', strtotime($r['expected_return']))) : '—' ?></td>
+            <td><?= !empty($r['returned_on']) ? esc(date('M j, Y', strtotime($r['returned_on']))) : ($computedStatus === 'Returned' ? 'Not recorded' : '—') ?></td>
             <td><?= esc((string) (float) ($r['quantity'] ?? 1)) ?></td>
             <td><span class="status-badge <?= $badgeClass ?>"><?= esc($computedStatus) ?></span></td>
             <td>
@@ -39,5 +40,5 @@ $recordList = $recordList ?? ($records ?? []);
           </tr>
         <?php endforeach; ?>
       <?php else: ?>
-        <tr><td colspan="8">No borrowing records yet.</td></tr>
+        <tr><td colspan="9">No borrowing records yet.</td></tr>
       <?php endif; ?>

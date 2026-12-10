@@ -129,13 +129,16 @@ class ToolsController extends BaseController
     {
         $today = date('Y-m-d');
 
-        // Total already returned per borrow record, in a single query.
+        // Total already returned per borrow record, and the date of the latest return, in a single query.
         $returnedByBorrow = [];
-        foreach ((new ReturnModel())->select('borrow_id, SUM(quantity_returned) AS total')->groupBy('borrow_id')->findAll() as $row) {
+        $returnedOnByBorrow = [];
+        foreach ((new ReturnModel())->select('borrow_id, SUM(quantity_returned) AS total, MAX(return_date) AS last_return')->groupBy('borrow_id')->findAll() as $row) {
             $returnedByBorrow[$row['borrow_id']] = (float) $row['total'];
+            $returnedOnByBorrow[$row['borrow_id']] = $row['last_return'];
         }
 
-        return array_map(function ($r) use ($today, $returnedByBorrow) {
+        return array_map(function ($r) use ($today, $returnedByBorrow, $returnedOnByBorrow) {
+            $r['returned_on'] = $returnedOnByBorrow[$r['id']] ?? null;
             $r['computed_status'] = ($r['status'] === 'Borrowed' && !empty($r['expected_return']) && $r['expected_return'] < $today)
                 ? 'Overdue'
                 : $r['status'];
@@ -480,7 +483,7 @@ class ToolsController extends BaseController
                 . ($department ? " ({$department})" : '') . " — due back on {$dueText}.",
             'recipient'   => 'Equipment Office',
             'priority'    => 'MODERATE',
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);

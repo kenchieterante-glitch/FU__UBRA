@@ -12,6 +12,52 @@ namespace App\Libraries;
  */
 class MisPersonnelSync
 {
+    /** system_settings key holding the last sync; a category-limited role has its own. */
+    private function settingKey(?array $categories): string
+    {
+        return 'personnel_last_sync' . ($categories === null ? '' : '_' . implode('-', $categories));
+    }
+
+    private function remember(?array $categories, int $added, int $updated, int $unchanged): void
+    {
+        try {
+            $db    = db_connect();
+            $key   = $this->settingKey($categories);
+            $value = json_encode(['at' => date('Y-m-d H:i:s'), 'added' => $added, 'updated' => $updated, 'unchanged' => $unchanged]);
+            if ($db->table('system_settings')->where('setting_key', $key)->countAllResults()) {
+                $db->table('system_settings')->where('setting_key', $key)->update(['setting_value' => $value]);
+            } else {
+                $db->table('system_settings')->insert(['setting_key' => $key, 'setting_value' => $value]);
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'Could not record the personnel sync time: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * What the indicator on the Personnel page says: ['text' => ..., 'fresh' => synced within a day].
+     * @param string[]|null $categories the role's categories (null = everyone)
+     */
+    public function lastSync(?array $categories = null): array
+    {
+        $row = null;
+        try {
+            $row = db_connect()->table('system_settings')->where('setting_key', $this->settingKey($categories))->get()->getRowArray();
+        } catch (\Throwable $e) {
+            // no settings table: treat as never synced
+        }
+        $d = $row ? json_decode((string) $row['setting_value'], true) : null;
+        if (!is_array($d) || empty($d['at'])) {
+            return ['text' => 'Not synced yet', 'fresh' => false, 'at' => null];
+        }
+
+        $changes = (int) $d['added'] + (int) $d['updated'];
+        $text = 'Synced ' . date('M j, Y g:i A', strtotime($d['at'])) . ' · '
+            . ($changes === 0 ? 'already up to date' : "{$d['added']} added, {$d['updated']} updated");
+
+        return ['text' => $text, 'fresh' => strtotime($d['at']) >= strtotime('-1 day'), 'at' => $d['at']];
+    }
+
     /**
      * @param string[]|null $categories Only these Personnel categories (null = all), for category-limited roles.
      * @return array{ok: bool, error?: string, employees: int, in_scope: int, by_category: array<string,int>,
@@ -100,6 +146,10 @@ class MisPersonnelSync
         $db->transComplete();
         if (!$db->transStatus()) {
             return ['ok' => false, 'error' => 'The database rejected the changes, so nothing was saved.'];
+        }
+
+        if (!$dryRun) {
+            $this->remember($categories, $added, $updated, $unchanged);
         }
 
         return [

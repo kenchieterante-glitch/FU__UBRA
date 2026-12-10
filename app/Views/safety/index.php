@@ -97,7 +97,7 @@ $departments = $departments ?? [];
                  registry (populateFeDeptOptions) — only departments that
                  really appear on this map, not the full company-wide list. -->
             <select id="feFilterDept" onchange="applyFeFilters()">
-              <option value="">All (Installed by)</option>
+              <option value="">All Installers</option>
             </select>
           </div>
           <div class="filter-row">
@@ -108,6 +108,7 @@ $departments = $departments ?? [];
               <option value="Refillable">Refillable</option>
               <option value="Defective">Defective</option>
               <option value="Missing">Missing</option>
+              <?= \App\Models\ModuleStatusModel::options('extinguisher') ?>
             </select>
           </div>
         </div>
@@ -302,6 +303,7 @@ $departments = $departments ?? [];
             <option>Refillable</option>
             <option>Defective</option>
             <option>Missing</option>
+            <?= \App\Models\ModuleStatusModel::options('extinguisher') ?>
           </select>
         </div>
         <div class="fg">
@@ -1172,7 +1174,7 @@ document.querySelectorAll('.reg-pane').forEach(attachTableTools);
   function populateFeDeptOptions() {
     const select = document.getElementById('feFilterDept');
     const installers = [...new Set(feRegistry.map(u => u.inspector).filter(name => name && name !== '—'))].sort();
-    select.innerHTML = '<option value="">All (Installed by)</option>'
+    select.innerHTML = '<option value="">All Installers</option>'
       + installers.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
   }
 

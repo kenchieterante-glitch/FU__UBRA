@@ -1,0 +1,185 @@
+erDiagram
+  borrow_transactions ||--o{ borrow_items : "lists"
+  tools ||--o{ borrow_items : "lent on"
+  personnel ||--o{ borrow_transactions : "borrows"
+  users ||--o{ borrow_transactions : "issues"
+  safety_inspections ||--o{ inspection_results : "records"
+  inspection_items ||--o{ inspection_results : "checked in"
+  personnel_categories ||--o{ personnel : "groups"
+  departments ||--o{ personnel : "employs"
+  buildings ||--o{ safety_inspections : "inspected in"
+  personnel ||--o{ safety_inspections : "inspects"
+  buildings ||--o{ tools : "stores"
+  tool_categories ||--o{ tools : "classifies"
+  personnel |o--o{ tools : "keeps"
+  personnel ||--o{ trip_passengers : "rides"
+  trip_tickets ||--o{ trip_passengers : "carries"
+  personnel ||--o{ trip_tickets : "drives"
+  personnel ||--o{ trip_tickets : "requests"
+  vehicles ||--o{ trip_tickets : "used for"
+  personnel ||--o| users : "has account"
+  roles ||--o{ users : "grants access"
+  buildings ||--o{ waste_logs : "weighed at"
+  personnel ||--o{ waste_logs : "logs"
+  buildings ||--o{ work_orders : "has repairs"
+  personnel ||--o{ work_orders : "reports"
+  personnel ||--o{ work_order_assignments : "works on"
+  work_orders ||--o{ work_order_assignments : "staffed by"
+  audit_log {
+    int audit_id PK
+    varchar(40) table_name 
+    int record_id 
+    enum action 
+    varchar(255) details 
+    varchar(80) changed_by 
+    datetime changed_at 
+  }
+  borrow_items {
+    int borrow_id PK, FK
+    smallint tool_id PK, FK
+    smallint quantity 
+    smallint returned_quantity 
+    enum condition_on_return 
+  }
+  borrow_transactions {
+    int borrow_id PK
+    smallint borrower_id FK
+    smallint issued_by FK
+    datetime borrowed_at 
+    datetime due_at 
+    datetime returned_at 
+  }
+  buildings {
+    smallint building_id PK
+    varchar(10) building_code UK
+    varchar(100) building_name UK
+    tinyint floor_count 
+  }
+  departments {
+    smallint department_id PK
+    varchar(10) department_code UK
+    varchar(100) department_name UK
+  }
+  inspection_items {
+    tinyint item_id PK
+    varchar(80) item_name UK
+    enum item_group 
+  }
+  inspection_results {
+    int inspection_id PK, FK
+    tinyint item_id PK, FK
+    enum result 
+    varchar(150) remarks 
+  }
+  personnel {
+    smallint personnel_id PK
+    char(6) employee_no UK
+    varchar(40) first_name 
+    varchar(40) middle_name 
+    varchar(40) last_name 
+    varchar(100) email UK
+    varchar(15) contact_no 
+    smallint department_id FK
+    tinyint category_id FK
+    varchar(60) position_title 
+    enum employment_type 
+    enum status 
+    date hired_on 
+  }
+  personnel_categories {
+    tinyint category_id PK
+    varchar(40) category_name UK
+  }
+  roles {
+    tinyint role_id PK
+    varchar(30) role_name UK
+    varchar(150) description 
+  }
+  safety_inspections {
+    int inspection_id PK
+    smallint building_id FK "unique(building_id, inspected_on)"
+    smallint inspector_id FK
+    date inspected_on  "unique(building_id, inspected_on)"
+    varchar(200) remarks 
+  }
+  tools {
+    smallint tool_id PK
+    varchar(12) asset_code UK
+    varchar(80) tool_name 
+    tinyint tool_category_id FK
+    smallint building_id FK
+    smallint custodian_id FK
+    varchar(15) unit 
+    smallint quantity_on_hand 
+    enum condition_status 
+    enum availability 
+    date acquired_on 
+  }
+  tool_categories {
+    tinyint tool_category_id PK
+    varchar(40) category_name UK
+    boolean is_consumable 
+  }
+  trip_passengers {
+    int trip_id PK, FK "unique(trip_id, seat_no)"
+    smallint personnel_id PK, FK
+    tinyint seat_no  "unique(trip_id, seat_no)"
+  }
+  trip_tickets {
+    int trip_id PK
+    varchar(20) trip_no UK
+    smallint vehicle_id FK
+    smallint driver_id FK
+    smallint requested_by FK
+    varchar(100) destination 
+    varchar(150) purpose 
+    datetime departure_at 
+    datetime return_at 
+    enum status 
+  }
+  users {
+    smallint user_id PK
+    smallint personnel_id UK, FK
+    tinyint role_id FK
+    varchar(30) username UK
+    char(60) password_hash 
+    boolean is_active 
+    datetime created_at 
+    datetime last_login_at 
+  }
+  vehicles {
+    smallint vehicle_id PK
+    varchar(15) plate_no UK
+    varchar(60) model 
+    enum vehicle_type 
+    tinyint seating_capacity 
+    varchar(30) gps_device_id UK
+    enum status 
+  }
+  waste_logs {
+    int waste_log_id PK
+    smallint building_id FK "unique(building_id, log_date)"
+    date log_date  "unique(building_id, log_date)"
+    decimal bio_kg 
+    decimal non_bio_kg 
+    decimal hazardous_kg 
+    smallint logged_by FK
+  }
+  work_orders {
+    int work_order_id PK
+    varchar(12) wo_no UK
+    smallint building_id FK
+    smallint reported_by FK
+    varchar(100) title 
+    enum priority 
+    enum status 
+    datetime reported_at 
+    datetime completed_at 
+  }
+  work_order_assignments {
+    int work_order_id PK, FK
+    smallint personnel_id PK, FK
+    enum task_role 
+    datetime assigned_at 
+    decimal hours_worked 
+  }

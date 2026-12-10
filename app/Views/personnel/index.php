@@ -15,14 +15,18 @@ if (!empty($personnel)) {
   }
 }
 $positionOptions = array_values(array_unique(array_filter($positionOptions)));
-$showStatusTabs = in_array($title, ['Drivers', 'Janitors', 'Carpentries Shop', 'Maintenance', 'Construction Workers', 'Security', 'Job Order Personnel'], true);
 $jobOrders = $jobOrders ?? [];
-// Only Drivers actually have a vehicle — every other category (Janitors,
-// Carpentries Shop, Maintenance, Construction Workers, Job Order Personnel)
-// shares $showStatusTabs for its status-tab UI, but should still say
-// "Description" like the main Personnel list does.
-$taskLabel = ($title === 'Drivers') ? 'Vehicle In Use' : 'Description';
-$taskEmpty = ($title === 'Drivers') ? 'No current assignment' : 'No description';
+$groups = $groups ?? [];
+$presetGroup = $presetGroup ?? '';
+$presetType = $presetType ?? '';
+$positionFilter = [];
+foreach ($personnel as $person) {
+  if (!empty($person['position'])) $positionFilter[] = trim((string) $person['position']);
+}
+$positionFilter = array_values(array_unique($positionFilter));
+natcasesort($positionFilter);
+$taskLabel = 'Description';
+$taskEmpty = 'No description';
 ?>
 
 <div class="page-header">
@@ -30,76 +34,43 @@ $taskEmpty = ($title === 'Drivers') ? 'No current assignment' : 'No description'
     <h1><?= esc($title) ?><?= !empty($tradeLabel) ? ' · ' . esc($tradeLabel) : '' ?></h1>
     <p class="page-subtitle">Manage university personnel, assignments, and operational responsibilities.</p>
   </div>
-  <?php
-  // Personnel come from the FU MIS, not typed in by hand. Same people who could add before may sync.
-  $syncRole = strtolower((string) session()->get('role'));
-  if ($syncRole === 'administrator' || \App\Libraries\PersonnelScope::categoriesFor($syncRole) !== null): ?>
-  <form action="<?= site_url('personnel/sync-mis') ?>" method="post" onsubmit="syncWithMis(this); return false;">
-    <?= csrf_field() ?>
-    <button type="submit" class="btn-add" title="Add new employees and update names, positions and departments from the FU MIS"><i class="bi bi-arrow-repeat"></i> Sync with FU MIS</button>
-  </form>
-  <?php endif; ?>
 </div>
 
-<?php if (!$showStatusTabs): ?>
 <?php
 $personnelStatCards = [
-  ['tone' => 'tone-maroon',  'icon' => 'bi-people-fill',      'label' => 'Total Personnel',   'value' => (int) ($total_personnel_count ?? 0), 'onclick' => "filterPersonnelByStat('total')"],
-  ['tone' => 'tone-neutral', 'icon' => 'bi-person-vcard-fill','label' => 'Drivers',            'value' => (int) ($drivers_count ?? 0),         'onclick' => "filterPersonnelByStat('drivers')"],
-  ['tone' => 'tone-green',   'icon' => 'bi-brush',            'label' => 'Janitors',           'value' => (int) ($janitors_count ?? 0),        'onclick' => "filterPersonnelByStat('janitors')"],
-  ['tone' => 'tone-gold',    'icon' => 'bi-hammer',           'label' => 'Carpentries Shop',   'value' => (int) ($carpentries_count ?? 0),     'onclick' => "filterPersonnelByStat('carpentries')"],
-  ['tone' => 'tone-neutral', 'icon' => 'bi-wrench',           'label' => 'Maintenance',        'value' => (int) ($maintenance_count ?? 0),     'onclick' => "filterPersonnelByStat('maintenance')"],
-  ['tone' => 'tone-gold',    'icon' => 'bi-cone-striped',     'label' => 'Construction Workers', 'value' => (int) ($construction_count ?? 0),  'onclick' => "filterPersonnelByStat('construction')"],
-  ['tone' => 'tone-maroon',  'icon' => 'bi-shield-check',     'label' => 'Security',           'value' => (int) ($security_count ?? 0),        'onclick' => "filterPersonnelByStat('security')"],
-  ['tone' => 'tone-neutral', 'icon' => 'bi-file-earmark-text','label' => 'Job Order Personnel', 'value' => (int) ($job_order_count ?? 0),      'onclick' => "filterPersonnelByStat('joborder')"],
-  ['tone' => 'tone-green',   'icon' => 'bi-check-circle-fill','label' => 'Active',             'value' => (int) ($active_count ?? 0),          'onclick' => "filterPersonnelByStat('Active')"],
-  ['tone' => 'tone-gold',    'icon' => 'bi-calendar-day',     'label' => 'On Leave',           'value' => (int) ($on_leave_count ?? 0),        'onclick' => "filterPersonnelByStat('On Leave')"],
+  ['tone' => 'tone-maroon',  'icon' => 'bi-people-fill',      'label' => 'Total Personnel', 'value' => (int) ($total_personnel_count ?? 0), 'key' => 'total'],
+  ['tone' => 'tone-neutral', 'icon' => 'bi-file-earmark-text','label' => 'Job Order',       'value' => (int) ($job_order_count ?? 0),       'key' => 'joborder'],
+  ['tone' => 'tone-green',   'icon' => 'bi-check-circle-fill','label' => 'Active',          'value' => (int) ($active_count ?? 0),          'key' => 'Active'],
+  ['tone' => 'tone-gold',    'icon' => 'bi-dash-circle-fill', 'label' => 'Inactive',        'value' => (int) ($inactive_count ?? 0),        'key' => 'Inactive'],
 ];
 ?>
-<!-- Static carousel — a single row that no longer auto-scrolls (that's
-     the old marquee this replaced, twice over now). Paging is entirely
-     manual: Prev/Next float over the row's left/right edges (not a
-     separate control row above it) and scroll one view's worth of cards
-     at a time. Prev starts hidden — there's nothing behind you at the
-     start — and only appears once Next has been clicked at least once
-     (personnelCarouselStep below). Uses native horizontal scroll +
-     scroll-snap under the hood, not a hand-rolled transform/animation. -->
-<div class="stat-carousel" id="personnelStatCarousel">
-  <button type="button" class="carousel-nav-btn carousel-nav-left" id="personnelCarouselPrev" onclick="personnelCarouselStep(-1)" aria-label="Scroll status cards left" style="display:none">
-    <i class="bi bi-chevron-left"></i>
-  </button>
-  <button type="button" class="carousel-nav-btn carousel-nav-right" id="personnelCarouselNext" onclick="personnelCarouselStep(1)" aria-label="Scroll status cards right">
-    <i class="bi bi-chevron-right"></i>
-  </button>
-  <div class="stat-carousel-track" id="personnelStatCarouselTrack">
-    <?php foreach ($personnelStatCards as $card): ?>
-      <div class="stat-card stat-card-clickable" data-card="<?= esc(explode("'", $card['onclick'])[1], 'attr') ?>" onclick="<?= esc($card['onclick'], 'attr') ?>" role="button" tabindex="0">
-        <span class="stat-icon <?= esc($card['tone'], 'attr') ?>"><i class="bi <?= esc($card['icon'], 'attr') ?>"></i></span>
-        <h3><?= esc($card['label']) ?></h3>
-        <div class="value"><?= esc((string) $card['value']) ?></div>
-      </div>
-    <?php endforeach; ?>
-  </div>
+<!-- Four cards; the numbers follow the search and filters below, and clicking one narrows the list to it. -->
+<div class="stat-cards" id="personnelStatCards">
+  <?php foreach ($personnelStatCards as $card): ?>
+    <div class="stat-card stat-card-clickable" data-card="<?= esc($card['key'], 'attr') ?>" onclick="filterPersonnelByStat('<?= esc($card['key'], 'attr') ?>')" role="button" tabindex="0">
+      <span class="stat-icon <?= esc($card['tone'], 'attr') ?>"><i class="bi <?= esc($card['icon'], 'attr') ?>"></i></span>
+      <h3><?= esc($card['label']) ?></h3>
+      <div class="value"><?= esc((string) $card['value']) ?></div>
+    </div>
+  <?php endforeach; ?>
 </div>
-
-<?php endif; ?>
 
 <div class="table-card">
   <div class="table-toolbar">
   <div class="toolbar-left">
     <?php
-      // Category dropdown (replaces the old sidebar submenu). Only the categories this role may open.
+      // Section icon, as on the other pages. Each choice opens this same list with that group already filtered.
       $categoryMenu = \App\Libraries\PersonnelScope::menuFor((string) session()->get('role'));
       $currentPath  = trim(uri_string(), '/');
     ?>
-    <?php $categoryNow = 'Category: ' . ($categoryMenu[$currentPath]['label'] ?? $title); ?>
-    <label class="toolbar-category" for="personnelCategory" title="<?= esc($categoryNow, 'attr') ?>">
+    <label class="toolbar-category" for="personnelCategory" title="Section">
       <i class="bi bi-grid" aria-hidden="true"></i>
-      <select id="personnelCategory" aria-label="Category" onchange="if (this.value) window.location.href = this.value">
-        <?php if (!isset($categoryMenu[$currentPath])): /* e.g. the Job Order Personnel page */ ?>
+      <select id="personnelCategory" aria-label="Section" onchange="if (this.value) window.location.href = this.value">
+        <?php if (!isset($categoryMenu[$currentPath])): ?>
           <option value="" selected><?= esc($title) ?></option>
         <?php endif; ?>
         <?php foreach ($categoryMenu as $path => $item): ?>
+          <?php if ($item['sub']) continue; /* trades are filtered under Maintenance, not listed here */ ?>
           <option value="<?= esc(base_url($path), 'attr') ?>" <?= $path === $currentPath ? 'selected' : '' ?>><?= $item['sub'] ? '&nbsp;&nbsp;&nbsp;&nbsp;&ndash; ' : '' ?><?= esc($item['label']) ?></option>
         <?php endforeach; ?>
       </select>
@@ -116,13 +87,41 @@ $personnelStatCards = [
       </button>
       <div class="filter-popup" id="personnelFilterPopup">
         <div class="filter-popup-title">Filter</div>
+        <?php if (count($groups) > 1): ?>
         <div class="filter-row">
-          <label for="personnelDepartment">Department</label>
+          <label for="personnelGroup">Group</label>
+          <select id="personnelGroup" onchange="filterPersonnelTable()">
+            <option value="">All Groups</option>
+            <?php foreach ($groups as $key => $label): ?>
+              <option value="<?= esc($key, 'attr') ?>" <?= $key === $presetGroup ? 'selected' : '' ?>><?= esc($label) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <?php endif; ?>
+        <div class="filter-row">
+          <label for="personnelDepartment">Unit</label>
           <select id="personnelDepartment" onchange="filterPersonnelTable()">
-            <option value="">All Departments</option>
+            <option value="">All Units</option>
             <?php foreach ($departments as $d): ?>
               <option value="<?= esc($d['name']) ?>"><?= esc($d['name']) ?></option>
             <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="filter-row">
+          <label for="personnelPosition">Position</label>
+          <select id="personnelPosition" onchange="filterPersonnelTable()">
+            <option value="">All Positions</option>
+            <?php foreach ($positionFilter as $pos): ?>
+              <option value="<?= esc($pos) ?>"><?= esc($pos) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="filter-row">
+          <label for="personnelType">Type</label>
+          <select id="personnelType" onchange="filterPersonnelTable()">
+            <option value="">All Types</option>
+            <option value="regular">Regular</option>
+            <option value="joborder" <?= $presetType === 'joborder' ? 'selected' : '' ?>>Job Order</option>
           </select>
         </div>
         <div class="filter-row">
@@ -130,8 +129,8 @@ $personnelStatCards = [
           <select id="personnelStatus" onchange="filterPersonnelTable()">
             <option value="">All Statuses</option>
             <option value="Active">Active</option>
-            <option value="On Leave">On Leave</option>
             <option value="Inactive">Inactive</option>
+            <?= \App\Models\ModuleStatusModel::options('personnel') ?>
           </select>
         </div>
         <div class="filter-row">
@@ -151,10 +150,12 @@ $personnelStatCards = [
               <div class="dd-select-option" data-value="created-asc" role="option">Oldest First</div>
               <div class="dd-select-option" data-value="0-asc" role="option">Name (A&ndash;Z)</div>
               <div class="dd-select-option" data-value="0-desc" role="option">Name (Z&ndash;A)</div>
-              <div class="dd-select-option" data-value="2-asc" role="option">Department (A&ndash;Z)</div>
-              <div class="dd-select-option" data-value="2-desc" role="option">Department (Z&ndash;A)</div>
-              <div class="dd-select-option" data-value="5-asc" role="option">Status (A&ndash;Z)</div>
-              <div class="dd-select-option" data-value="5-desc" role="option">Status (Z&ndash;A)</div>
+              <div class="dd-select-option" data-value="2-asc" role="option">Unit (A&ndash;Z)</div>
+              <div class="dd-select-option" data-value="2-desc" role="option">Unit (Z&ndash;A)</div>
+              <div class="dd-select-option" data-value="3-asc" role="option">Position (A&ndash;Z)</div>
+              <div class="dd-select-option" data-value="3-desc" role="option">Position (Z&ndash;A)</div>
+              <div class="dd-select-option" data-value="4-asc" role="option">Status (A&ndash;Z)</div>
+              <div class="dd-select-option" data-value="4-desc" role="option">Status (Z&ndash;A)</div>
             </div>
           </div>
         </div>
@@ -169,10 +170,11 @@ $personnelStatCards = [
     <tr>
       <th>Name</th>
       <th>Employee ID</th>
-      <th>Department</th>
+      <th>Unit</th>
+      <th>Position</th>
+      <th>Status</th>
       <th>Type</th>
       <th><?= esc($taskLabel) ?></th>
-      <th>Status</th>
       <th>Actions</th>
     </tr>
   </thead>
@@ -202,6 +204,7 @@ $personnelStatCards = [
         <tr class="personnel-row" onclick="openPersonnelDetail(<?= (int) $p['id'] ?>)"
             data-search="<?= esc(strtolower((string) ($p['full_name'] ?? '') . ' ' . ($p['emp_id'] ?? '') . ' ' . ($p['email'] ?? '') . ' ' . ($p['assigned_task'] ?? '') . ' ' . $departmentName)) ?>"
             data-department="<?= esc(strtolower($departmentName)) ?>"
+            data-position="<?= esc(strtolower(trim((string) ($p['position'] ?? ''))), 'attr') ?>"
             data-status="<?= esc(strtolower((string) ($statusValue ?? '')) ) ?>"
             data-category="<?= esc($category, 'attr') ?>"
             data-joborder="<?= $isJobOrder ? '1' : '0' ?>"
@@ -209,9 +212,10 @@ $personnelStatCards = [
           <td><?= esc($p['full_name']) ?><br><small><?= esc($p['email']) ?></small></td>
           <td><?= esc($p['emp_id']) ?></td>
           <td><?= esc($departmentName) ?></td>
+          <td><?= esc($p['position'] ?? '') ?></td>
+          <td><span class="status-badge status-<?= esc($statusClass) ?>"><?= esc($statusValue) ?></span></td>
           <td><span class="status-badge <?= $isJobOrder ? 'status-pending' : 'status-active' ?>"><?= $isJobOrder ? 'Job Order' : 'Regular' ?></span></td>
           <td><?= esc(($p['assigned_task'] ?? '') ?: $taskEmpty) ?></td>
-          <td><span class="status-badge status-<?= esc($statusClass) ?>"><?= esc($statusValue) ?></span></td>
           <td>
             <div class="action-buttons" onclick="event.stopPropagation()">
               <?php if (!$isJobOrder): ?>
@@ -263,7 +267,7 @@ $personnelStatCards = [
                       <?php endif; ?>
                     </div>
                     <div class="edit-field">
-                      <label>Department</label>
+                      <label>Unit</label>
                       <select name="department_id">
                         <?php foreach ($departments as $d): ?>
                           <option value="<?= $d['id'] ?>" <?= $d['id']==$p['department_id']?'selected':'' ?>><?= esc($d['name']) ?></option>
@@ -280,16 +284,16 @@ $personnelStatCards = [
                       </select>
                     </div>
                     <div class="edit-field">
-                      <label><?= esc($taskLabel) ?></label>
-                      <input type="text" name="assigned_task" value="<?= esc($p['assigned_task']) ?>">
-                    </div>
-                    <div class="edit-field">
                       <label>Status</label>
                       <select name="status">
                         <option <?= $p['status']=='Active'?'selected':'' ?>>Active</option>
-                        <option <?= $p['status']=='On Leave'?'selected':'' ?>>On Leave</option>
                         <option <?= $p['status']=='Inactive'?'selected':'' ?>>Inactive</option>
+                        <?= \App\Models\ModuleStatusModel::options('personnel', $p['status']) ?>
                       </select>
+                    </div>
+                    <div class="edit-field edit-field-full">
+                      <label><?= esc($taskLabel) ?></label>
+                      <input type="text" name="assigned_task" value="<?= esc($p['assigned_task']) ?>">
                     </div>
                   </div>
                 </div>
@@ -347,7 +351,7 @@ $personnelStatCards = [
 
       <?php endforeach; ?>
     <?php else: ?>
-      <tr><td colspan="7">No personnel records yet.</td></tr>
+      <tr><td colspan="8">No personnel records yet.</td></tr>
     <?php endif; ?>
   </tbody>
 </table>
@@ -436,10 +440,10 @@ function renderPersonnelDetail(p) {
       <div class="detail-section-title">Personnel Details</div>
       <div class="detail-grid">
         <div class="detail-row"><span>Employee ID</span><strong>${esc(p.empId)}</strong></div>
-        <div class="detail-row"><span>Department</span><strong>${esc(p.department)}</strong></div>
+        <div class="detail-row"><span>Unit</span><strong>${esc(p.department)}</strong></div>
         <div class="detail-row"><span>Position</span><strong>${esc(p.position)}</strong></div>
-        <div class="detail-row"><span>Employment Type</span><strong>${esc(p.employmentType)}</strong></div>
         <div class="detail-row"><span>Status</span><strong>${esc(p.status)}</strong></div>
+        <div class="detail-row"><span>Type</span><strong>${esc(p.employmentType)}</strong></div>
         <div class="detail-row"><span>Email</span><strong>${esc(p.email)}</strong></div>
         <div class="detail-row"><span>Contact Number</span><strong>${esc(p.contactNumber)}</strong></div>
         <div class="detail-row"><span>Description</span><strong>${esc(p.assignedTask)}</strong></div>
@@ -476,28 +480,25 @@ function renderPersonnelDetail(p) {
 let personnelCard = ''; // the summary card clicked, if any
 
 function filterPersonnelTable() {
-  const searchValue = document.getElementById('personnelSearch').value.toLowerCase().trim();
-  const departmentValue = document.getElementById('personnelDepartment').value.toLowerCase().trim();
-  const statusValue = document.getElementById('personnelStatus').value.toLowerCase().trim();
-  const category = key => row => row.dataset.category === key;
+  const val = id => (document.getElementById(id)?.value || '').toLowerCase().trim();
+  const searchValue = val('personnelSearch'), unit = val('personnelDepartment'), position = val('personnelPosition'),
+        group = val('personnelGroup'), type = val('personnelType'), statusValue = val('personnelStatus');
   const status = key => row => (row.dataset.status || '').trim() === key;
 
   fuStatCards({
     rows: document.querySelectorAll('#personnelTable tbody tr[data-search]'),
     inScope: row => (!searchValue || (row.dataset.search || '').toLowerCase().includes(searchValue))
-      && (!departmentValue || (row.dataset.department || '').toLowerCase().trim() === departmentValue)
-      && (!statusValue || (row.dataset.status || '').toLowerCase().trim() === statusValue),
-    tests: {
-      total: null,
-      drivers: category('drivers'), janitors: category('janitors'), carpentries: category('carpentries'),
-      maintenance: category('maintenance'), construction: category('construction'), security: category('security'),
-      joborder: row => row.dataset.joborder === '1',
-      Active: status('active'), 'On Leave': status('on leave'),
-    },
+      && (!unit || (row.dataset.department || '').toLowerCase().trim() === unit)
+      && (!position || (row.dataset.position || '') === position)
+      && (!group || row.dataset.category === group)
+      && (!type || (type === 'joborder') === (row.dataset.joborder === '1'))
+      && (!statusValue || (row.dataset.status || '').trim() === statusValue),
+    tests: { total: null, joborder: row => row.dataset.joborder === '1', Active: status('active'), Inactive: status('inactive') },
     selected: personnelCard,
     show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
   });
 }
+document.addEventListener('DOMContentLoaded', filterPersonnelTable); // applies a group / type chosen by the address
 
 let personnelOriginalOrder = null;
 
@@ -553,55 +554,6 @@ function filterPersonnelByStat(kind) {
   filterPersonnelTable();
 }
 
-// Status cards are back to a single-row carousel — but static this time,
-// not the old auto-scrolling marquee. It never moves on its own; Prev/Next
-// (grouped at the right, above the row) page it via native horizontal
-// scrolling (scrollBy), one visible-width's worth of cards at a time.
-// Scroll-snap (base.css) means it always settles on a clean card boundary
-// rather than stopping mid-card.
-function setupPersonnelStatCarousel() {
-  const track = document.getElementById('personnelStatCarouselTrack');
-  const prevBtn = document.getElementById('personnelCarouselPrev');
-  const nextBtn = document.getElementById('personnelCarouselNext');
-  if (!track || !prevBtn || !nextBtn) return;
-
-  const cards = Array.from(track.querySelectorAll('.stat-card'));
-  if (!cards.length) return;
-  const firstCard = cards[0];
-  const lastCard = cards[cards.length - 1];
-
-  // scrollLeft-based start/end checks proved unreliable here (arrows stayed
-  // stuck visible regardless of tolerance/resets) — this instead watches
-  // whether the FIRST and LAST cards are actually on screen, using
-  // IntersectionObserver scoped to the track itself as the viewport. That's
-  // a direct answer to "is there anything to scroll back/forward to", not
-  // an indirect one built on scroll-position arithmetic.
-  let firstVisible = true;
-  let lastVisible = false;
-
-  function applyArrowState() {
-    prevBtn.style.display = firstVisible ? 'none' : 'flex';
-    nextBtn.style.display = lastVisible ? 'none' : 'flex';
-  }
-
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.target === firstCard) firstVisible = entry.isIntersecting;
-      if (entry.target === lastCard) lastVisible = entry.isIntersecting;
-    });
-    applyArrowState();
-  }, { root: track, threshold: 0.95 });
-
-  observer.observe(firstCard);
-  observer.observe(lastCard);
-  applyArrowState();
-
-  window.personnelCarouselStep = function (direction) {
-    track.scrollBy({ left: direction * track.clientWidth, behavior: 'smooth' });
-  };
-}
-document.addEventListener('DOMContentLoaded', setupPersonnelStatCarousel);
-
 function togglePersonnelFilterMenu() {
   const popup = document.getElementById('personnelFilterPopup');
   popup.classList.toggle('visible');
@@ -613,34 +565,6 @@ document.addEventListener('click', e => {
   if (!wrapper.contains(e.target)) {
     popup.classList.remove('visible');
   }
-});
-
-// "Sync with FU MIS": runs in the background, then reloads the list when people were added or updated.
-// The message is kept in sessionStorage so it still shows after that reload.
-async function syncWithMis(form) {
-  const btn = form.querySelector('button');
-  const label = btn.innerHTML;
-  btn.disabled = true;
-  btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Syncing...';
-  try {
-    const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-    const data = await res.json();
-    if (data.ok && data.changed > 0) {
-      try { sessionStorage.setItem('misSyncMessage', data.message); } catch (e) {}
-      location.reload();
-      return;
-    }
-    uiToast(data.message || 'FU MIS sync failed.', !data.ok);
-  } catch (e) {
-    uiToast('Could not sync. Check your connection and try again.', true);
-  }
-  btn.disabled = false;
-  btn.innerHTML = label;
-}
-document.addEventListener('DOMContentLoaded', function () {
-  let msg = null;
-  try { msg = sessionStorage.getItem('misSyncMessage'); sessionStorage.removeItem('misSyncMessage'); } catch (e) {}
-  if (msg) uiToast(msg, false);
 });
 
 // Sends one test text to the person's saved number (administrator only) through the Android SMS gateway.

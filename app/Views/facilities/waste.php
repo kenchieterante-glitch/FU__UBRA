@@ -6,20 +6,31 @@ $rows = $rows ?? [];
 $totals = $totals ?? ['today' => 0, 'haz_today' => 0, 'logged' => 0, 'pending' => 0, 'overdue' => 0];
 $log_rows = $log_rows ?? [];
 $kg = fn($v) => number_format((float) $v, 1);
-$statusBadge = fn($s) => match ($s) {
-    'Logged'  => '<span class="tt-badge zb-done">Done</span>',
-    'Overdue' => '<span class="tt-badge zb-overdue badge-blink">Missed</span>',
-    default   => '<span class="tt-badge zb-needs">To do</span>',
-};
+$custom_statuses = $custom_statuses ?? [];
+// names of the built-in statuses, as the administrator worded them in Settings
+$builtins = $builtins ?? \App\Models\ModuleStatusModel::BUILTINS['waste'];
+$name = array_map(fn($b) => $b['label'], $builtins);
+$wording = fn($key, $default) => !empty($builtins[$key]['renamed']) ? $builtins[$key]['label'] : $default;
+$statusBadge = fn($r) => !empty($r['custom'])
+    ? '<span class="tt-badge ms-' . esc($r['custom']['color'], 'attr') . '">' . esc($r['custom']['label']) . '</span>'
+    : match ($r['status']) {
+        'Logged'  => '<span class="tt-badge zb-done">' . esc($name['Logged']) . '</span>',
+        'Overdue' => '<span class="tt-badge zb-overdue badge-blink">' . esc($name['Overdue']) . '</span>',
+        default   => '<span class="tt-badge zb-needs">' . esc($name['Pending']) . '</span>',
+    };
 $cards = [
     ['key' => 'all',     'label' => 'Waste Stations', 'value' => count($rows),        'icon' => 'bi-recycle',                   'tone' => 'maroon'],
-    ['key' => 'logged',  'label' => 'Done Today',     'value' => $totals['logged'],   'icon' => 'bi-check-circle-fill',         'tone' => 'green'],
-    ['key' => 'pending', 'label' => 'To Do Today',    'value' => $totals['pending'],  'icon' => 'bi-hourglass-split',           'tone' => 'gold'],
-    ['key' => 'overdue', 'label' => 'Missed',         'value' => $totals['overdue'],  'icon' => 'bi-exclamation-triangle-fill', 'tone' => 'red'],
+    ['key' => 'logged',  'label' => $wording('Logged', 'Done Today'), 'value' => $totals['logged'],   'icon' => 'bi-check-circle-fill',         'tone' => 'green'],
+    ['key' => 'pending', 'label' => $wording('Pending', 'To Do Today'),    'value' => $totals['pending'],  'icon' => 'bi-hourglass-split',           'tone' => 'gold'],
+    ['key' => 'overdue', 'label' => $wording('Overdue', 'Missed'), 'value' => $totals['overdue'],  'icon' => 'bi-exclamation-triangle-fill', 'tone' => 'red'],
 ];
+foreach ($custom_statuses as $s) {
+    $key = 'custom-' . $s['id'];
+    $cards[] = ['key' => $key, 'label' => $s['label'], 'value' => count(array_filter($rows, fn($r) => $r['status'] === $key)), 'icon' => 'bi-tag-fill', 'tone' => 'maroon'];
+}
 // missed first, then to do, then done — so the supervisor sees what needs action at the top
 $order = ['Overdue' => 0, 'Pending' => 1, 'Logged' => 2];
-usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: strcmp($x['building'], $y['building']));
+usort($rows, fn($x, $y) => (($order[$x['status']] ?? 3) <=> ($order[$y['status']] ?? 3)) ?: strcmp($x['building'], $y['building']));
 ?>
 
 <div class="page-header">
@@ -34,7 +45,7 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
 <?php if (!empty($flash_error)): ?><div class="alert alert-error" style="margin-bottom:12px;"><?= esc($flash_error) ?></div><?php endif; ?>
 
 <div class="stat-cards">
-  <?php foreach ($cards as $c): $clickable = in_array($c['key'], ['all', 'logged', 'pending', 'overdue'], true); ?>
+  <?php foreach ($cards as $c): $clickable = true; ?>
     <button type="button" class="stat-card status-pick"<?= $clickable ? ' onclick="pickStat(\'' . $c['key'] . '\')"' : '' ?> data-key="<?= esc($c['key']) ?>" data-card="<?= esc($c['key']) ?>">
       <span class="stat-icon tone-<?= esc($c['tone']) ?>"><i class="bi <?= esc($c['icon']) ?>"></i></span>
       <h3><?= esc($c['label']) ?></h3>
@@ -54,10 +65,10 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
     </div>
     <div class="fe-toolbar-actions">
       <?php if ($totals['overdue'] > 0): ?>
-        <button type="button" class="fac-alert-icon fac-alert-btn alert-red fac-blink" onclick="pickStat('overdue')" title="Missed weigh-ins" aria-label="Missed weigh-ins"><i class="bi bi-exclamation-triangle-fill"></i> <strong><?= (int) $totals['overdue'] ?></strong></button>
+        <button type="button" class="fac-alert-icon fac-alert-btn alert-red fac-blink" onclick="pickStat('overdue')" title="<?= esc($wording('Overdue', 'Missed weigh-ins'), 'attr') ?>" aria-label="<?= esc($wording('Overdue', 'Missed weigh-ins'), 'attr') ?>"><i class="bi bi-exclamation-triangle-fill"></i> <strong><?= (int) $totals['overdue'] ?></strong></button>
       <?php endif; ?>
       <?php if ($totals['pending'] > 0): ?>
-        <button type="button" class="fac-alert-icon fac-alert-btn alert-yellow" onclick="pickStat('pending')" title="Still to weigh today" aria-label="To do today"><i class="bi bi-exclamation-triangle-fill"></i> <strong><?= (int) $totals['pending'] ?></strong></button>
+        <button type="button" class="fac-alert-icon fac-alert-btn alert-yellow" onclick="pickStat('pending')" title="<?= esc($wording('Pending', 'Still to weigh today'), 'attr') ?>" aria-label="<?= esc($wording('Pending', 'To do today'), 'attr') ?>"><i class="bi bi-exclamation-triangle-fill"></i> <strong><?= (int) $totals['pending'] ?></strong></button>
       <?php endif; ?>
       <div class="view-switch" data-map="#wasteMapPanel" data-list=".waste-pane" role="group" aria-label="Choose view"><button type="button" data-view="list" title="List view" aria-label="List view"><i class="bi bi-check2 vs-check"></i><i class="bi bi-list-ul"></i></button><button type="button" data-view="grid" title="Map view" aria-label="Map view"><i class="bi bi-check2 vs-check"></i><i class="bi bi-map"></i></button></div>
       <button type="button" class="filter-btn active" id="wasteMapBtn" onclick="toggleWasteMap()" title="Show / hide the campus map" aria-label="Show or hide the campus map" style="display:none"><i class="bi bi-map"></i></button>
@@ -70,10 +81,11 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
           <div class="filter-row">
             <label for="wasteStatusFilter">Status</label>
             <select id="wasteStatusFilter" onchange="applyWasteFilters()">
-              <option value="">All stations</option>
-              <option value="logged">Logged</option>
-              <option value="pending">To do today</option>
-              <option value="overdue">Missed</option>
+              <option value="">All Statuses</option>
+              <option value="logged"><?= esc($name['Logged']) ?></option>
+              <option value="pending"><?= esc($name['Pending']) ?></option>
+              <option value="overdue"><?= esc($name['Overdue']) ?></option>
+              <?php foreach ($custom_statuses as $s): ?><option value="custom-<?= (int) $s['id'] ?>"><?= esc($s['label']) ?></option><?php endforeach; ?>
             </select>
           </div>
           <div class="filter-row">
@@ -105,9 +117,9 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
     <div id="wasteDrillPanel" class="floor-break fd-wrap" style="display:none"></div>
   </div>
   <div class="fac-map-legend">
-    <span><i class="map-pass"></i> Done today</span>
-    <span><i style="background:#ffc400"></i> Yellow = to do today</span>
-    <span><i class="map-alert"></i> Red = missed</span>
+    <span><i class="map-pass"></i> <?= esc($wording('Logged', 'Done today')) ?></span>
+    <span><i style="background:#ffc400"></i> Yellow = <?= esc($wording('Pending', 'to do today')) ?></span>
+    <span><i class="map-alert"></i> Red = <?= esc($wording('Overdue', 'missed')) ?></span>
     <span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="vertical-align:middle;margin-right:6px;"><circle cx="7" cy="7" r="7" fill="#1b6b3a"/><rect x="4" y="5" width="6" height="6" rx="1" fill="#fff"/><rect x="3.4" y="3.6" width="7.2" height="1.6" rx=".6" fill="#fff"/></svg> Waste station</span>
   </div>
 </div>
@@ -132,8 +144,13 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
             <td><?= $t ? $kg($t['nb']) : '—' ?></td>
             <td><?= $t ? $kg($t['b']) : '—' ?></td>
             <td><?= $t ? ($t['h'] >= $limit ? '<strong style="color:#c62828">' . $kg($t['h']) . ' (high)</strong>' : $kg($t['h'])) : '—' ?></td>
-            <td><?= $statusBadge($r['status']) ?></td>
-            <td><button type="button" class="btn-maroon-sm" onclick="openWeighModal(<?= (int) $r['id'] ?>)"><?= $t ? 'Edit' : 'Weigh &amp; Log' ?></button></td>
+            <td><?= $statusBadge($r) ?></td>
+            <td>
+              <div class="action-buttons">
+                <button type="button" class="btn-maroon-sm" onclick="openWeighModal(<?= (int) $r['id'] ?>)"><?= $t ? 'Edit' : 'Weigh &amp; Log' ?></button>
+                <?php if ($custom_statuses || $r['custom']): ?><button type="button" class="btn-maroon-sm" onclick="openStatusModal(<?= (int) $r['id'] ?>)">Set Status</button><?php endif; ?>
+              </div>
+            </td>
           </tr>
         <?php endforeach; ?>
         <?php if (!$rows): ?><tr><td colspan="6" class="empty-row">No waste stations yet.</td></tr><?php endif; ?>
@@ -292,6 +309,27 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
   </div>
 </div>
 
+<!-- ── SET STATUS POP-UP ──────────────────────────────────────── -->
+<div class="modal" id="statusModal">
+  <div class="modal-box">
+    <h3>Set Status</h3>
+    <form action="<?= base_url('facilities/waste/status') ?>" method="post">
+      <?= csrf_field() ?>
+      <input type="hidden" name="station_id" id="statusStation">
+      <p class="required-note"><strong id="statusStationName"></strong> — applies to today only.</p>
+      <label>Status</label>
+      <select name="status_id" id="statusPick">
+        <option value="0">Automatic (<?= esc(implode(' / ', $name)) ?>)</option>
+        <?php foreach ($custom_statuses as $s): ?><option value="<?= (int) $s['id'] ?>"><?= esc($s['label']) ?></option><?php endforeach; ?>
+      </select>
+      <div class="modal-actions" style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn-cancel" onclick="document.getElementById('statusModal').style.display='none'">Cancel</button>
+        <button type="submit" class="btn-submit">Save Status</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script src="<?= base_url('Assets/js/campus-map.js') ?>?v=<?= @filemtime(FCPATH . 'Assets/js/campus-map.js') ?>"></script>
 <script src="<?= base_url('Assets/js/drill-panel.js') ?>?v=<?= @filemtime(FCPATH . 'Assets/js/drill-panel.js') ?>"></script>
 <script src="<?= base_url('Assets/js/table-tools.js') ?>?v=<?= @filemtime(FCPATH . 'Assets/js/table-tools.js') ?>"></script>
@@ -299,6 +337,8 @@ usort($rows, fn($x, $y) => ($order[$x['status']] <=> $order[$y['status']]) ?: st
 const wasteRows = <?= json_encode($rows, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
 const wsLogs = <?= json_encode($all_logs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>; // [date, station_id, non_bio, bio, hazardous]
 const wsNames = <?= json_encode($station_names, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+const ST_NAME = <?= json_encode($name, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+const ST_HEAD = <?= json_encode(['Logged' => $wording('Logged', 'Done today'), 'Pending' => $wording('Pending', 'To do today'), 'Overdue' => $name['Overdue']], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
 const HAZ_LIMIT = <?= json_encode((float) $limit) ?>;
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const f1 = n => (Math.round(n * 10) / 10).toFixed(1);
@@ -307,7 +347,8 @@ const f1 = n => (Math.round(n * 10) / 10).toFixed(1);
 function wasteMapState() {
   const st = {};
   wasteRows.forEach(r => {
-    if (r.status === 'Logged') st[r.building] = { red: null, yellow: null, done: true };
+    if (r.custom) st[r.building] = { red: null, yellow: null, done: false };
+    else if (r.status === 'Logged') st[r.building] = { red: null, yellow: null, done: true };
     else if (r.status === 'Overdue') st[r.building] = { red: [''], yellow: null, done: false };
     else st[r.building] = { red: null, yellow: [''], done: false };
   });
@@ -332,9 +373,10 @@ function wasteShow(name) {
     return;
   }
   const t = r.today;
-  const banner = r.status === 'Logged' ? { cls: 'fd-ok', head: 'Done today', text: 'The 3 bins were weighed' + (t && t.by ? ' by ' + t.by + '.' : '.') }
-    : r.status === 'Overdue' ? { cls: 'fd-bad', head: 'Missed', text: 'Not weighed since ' + (r.last || 'ever') + '.' }
-    : { cls: 'fd-warn', head: 'To do today', text: 'Weigh the 3 bins at the end of the day.' };
+  const banner = r.custom ? { cls: 'fd-warn', head: r.custom.label, text: 'Status set by hand for today.' }
+    : r.status === 'Logged' ? { cls: 'fd-ok', head: ST_HEAD.Logged, text: 'The 3 bins were weighed' + (t && t.by ? ' by ' + t.by + '.' : '.') }
+    : r.status === 'Overdue' ? { cls: 'fd-bad', head: ST_HEAD.Overdue, text: 'Not weighed since ' + (r.last || 'ever') + '.' }
+    : { cls: 'fd-warn', head: ST_HEAD.Pending, text: 'Weigh the 3 bins at the end of the day.' };
   facDrill('wasteDrillPanel', {
     title: r.building, sub: 'Waste Watch — ' + r.location, banner, floors: CATS, tabsLabel: 'Bin', tabsIcon: 'trash3',
     close: "wasteShow('')", planLabel: 'bin', alertsLabel: 'Waste Alerts',
@@ -347,8 +389,8 @@ function wasteShow(name) {
         '<div class="fd-row"><span>Last logged</span><strong>' + esc(r.last || '—') + '</strong></div>';
     },
     alerts: [
-      r.status === 'Overdue' ? { cls: 'urgent', html: '<strong>Missed</strong> — last weighed ' + esc(r.last || 'never') + '.' } : null,
-      r.status === 'Pending' ? { cls: 'warn', html: '<strong>To do</strong> — not weighed yet today.' } : null,
+      r.status === 'Overdue' ? { cls: 'urgent', html: '<strong>' + esc(ST_NAME.Overdue) + '</strong> — last weighed ' + esc(r.last || 'never') + '.' } : null,
+      r.status === 'Pending' ? { cls: 'warn', html: '<strong>' + esc(ST_NAME.Pending) + '</strong> — not weighed yet today.' } : null,
       r.high_haz ? { cls: 'urgent', html: '<strong>Hazardous bin</strong> — ' + f1(t.h) + ' kg today (limit ' + HAZ_LIMIT + ' kg). Schedule a pick-up.' } : null,
       t && t.notes ? { cls: 'warn', html: esc(t.notes) } : null,
     ].filter(Boolean),
@@ -400,7 +442,7 @@ function applyWasteFilters() {
   fuStatCards({
     rows: document.querySelectorAll('#wasteTodayTable tbody tr.waste-row'),
     inScope: row => (!status || row.dataset.status === status) && (!q || row.textContent.toLowerCase().includes(q)),
-    tests: { all: null, logged: is('logged'), pending: is('pending'), overdue: is('overdue') },
+    tests: { all: null, logged: is('logged'), pending: is('pending'), overdue: is('overdue'), ...Object.fromEntries(<?= json_encode(array_map(fn($s) => 'custom-' . $s['id'], $custom_statuses)) ?>.map(k => [k, is(k)])) },
     selected: wasteCard,
     show: (row, visible) => { row.style.display = visible ? '' : 'none'; },
   });
@@ -421,6 +463,16 @@ function openWeighModal(id) {
   document.getElementById('weighDate').value = '<?= esc($today) ?>';
   weighFill(id || '');
   document.getElementById('weighModal').style.display = 'flex';
+}
+
+// ---- hand-picked status for today
+function openStatusModal(id) {
+  const r = wasteRows.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById('statusStation').value = String(id);
+  document.getElementById('statusStationName').textContent = r.building;
+  document.getElementById('statusPick').value = r.custom ? String(r.custom.id) : '0';
+  document.getElementById('statusModal').style.display = 'flex';
 }
 
 // ---- segregation summary: donut + big cards, percentage appears on hover

@@ -289,21 +289,17 @@ class SafetyController extends BaseController
 
         foreach ($feUnits as $u) {
             $daysLeft = !empty($u['next_due']) ? (int) floor((strtotime($u['next_due']) - $todayTs) / 86400) : null;
-            $expiresSoon = $u['status'] === 'Refillable' || ($daysLeft !== null && $daysLeft >= 0 && $daysLeft < 30);
+            $expiresSoon = $u['status'] === 'Refillable' || ($daysLeft !== null && $daysLeft >= 0 && $daysLeft <= NotificationModel::replacementLeadDays());
             if (!$expiresSoon) continue;
 
-            $alreadyNotified = $notificationModel->where('category', 'Fire Extinguisher Expiring Soon')
-                ->where('is_read', 0)
-                ->like('description', $u['unit_id'])
-                ->countAllResults() > 0;
-            if ($alreadyNotified) continue;
+            if ($notificationModel->alreadyRaised('Fire Extinguisher Expiring Soon', $u['unit_id'])) continue;
 
             $notificationModel->insert([
                 'category'    => 'Fire Extinguisher Expiring Soon',
                 'description' => "Fire extinguisher {$u['unit_id']} at {$u['location']} is due for inspection/refill soon (next due {$u['next_due']}).",
                 'recipient'   => 'Safety Team',
                 'priority'    => 'MODERATE',
-                'status'      => 'Pending',
+                'status'      => 'Active',
                 'is_read'     => 0,
                 'created_at'  => date('Y-m-d H:i:s'),
             ]);
@@ -312,18 +308,14 @@ class SafetyController extends BaseController
         foreach ($airconUnits as $u) {
             if (($u['condition_status'] ?? '') !== 'Needs Cleaning') continue;
 
-            $alreadyNotified = $notificationModel->where('category', 'Aircon Needs Cleaning')
-                ->where('is_read', 0)
-                ->like('description', $u['unit_name'])
-                ->countAllResults() > 0;
-            if ($alreadyNotified) continue;
+            if ($notificationModel->alreadyRaised('Aircon Needs Cleaning', $u['unit_name'])) continue;
 
             $notificationModel->insert([
                 'category'    => 'Aircon Needs Cleaning',
                 'description' => "Aircon unit {$u['unit_name']} at {$u['location']} needs cleaning.",
                 'recipient'   => 'Maintenance Team',
                 'priority'    => 'MODERATE',
-                'status'      => 'Pending',
+                'status'      => 'Active',
                 'is_read'     => 0,
                 'created_at'  => date('Y-m-d H:i:s'),
             ]);

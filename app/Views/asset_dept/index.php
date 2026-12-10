@@ -114,10 +114,10 @@ $first = $tabs[0]['key'];
           <select name="driver_id"><option value="">— Not assigned —</option><?php foreach ($driver_options as $o): ?><option value="<?= (int) $o['id'] ?>"><?= esc($o['label']) ?></option><?php endforeach; ?></select>
         </div>
         <div class="fg"><label>Availability</label>
-          <select name="availability"><option>Available</option><option>In Use</option><option>Maintenance</option><option>Reserved</option><option>Inactive</option></select>
+          <select name="availability"><option>Available</option><option>In Use</option><option>Maintenance</option><option>Reserved</option><option>Inactive</option><?= \App\Models\ModuleStatusModel::options('vehicle') ?></select>
         </div>
         <div class="fg"><label>Inspection</label>
-          <select name="inspection_status"><option>Completed</option><option selected>Due Soon</option><option>Expired</option></select>
+          <select name="inspection_status"><option>Completed</option><option selected>Due Soon</option><option>Expired</option><?= \App\Models\ModuleStatusModel::options('inspection') ?></select>
         </div>
       </div>
       <div class="modal-actions"><button type="button" onclick="closeAt('atVehicleModal')">Cancel</button><button type="submit" class="btn-maroon">Add</button></div>

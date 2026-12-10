@@ -156,7 +156,8 @@ class PersonnelMonitoringController extends BaseController
 
         foreach ($jobOrderPersonnel as $p) {
             $completeness = $documentModel->completenessForPersonnel((int) $p['id'], $requiredDocTypes);
-            if (!$completeness['complete']) {
+            // With no required documents defined there is nothing to be incomplete: "0/0 verified" is not a real alert.
+            if ((int) $completeness['required'] > 0 && !$completeness['complete']) {
                 $this->notifyOnce($notif, 'Personnel Document Incomplete', $p['full_name'],
                     "{$p['full_name']} has incomplete requirements ({$completeness['verified']}/{$completeness['required']} documents verified).",
                     'Head of Facilities', 'MODERATE');
@@ -170,18 +171,14 @@ class PersonnelMonitoringController extends BaseController
     // description, so reloading the dashboard doesn't spam duplicates.
     private function notifyOnce(NotificationModel $notif, string $category, string $identifier, string $description, string $recipient, string $priority): void
     {
-        $already = $notif->where('category', $category)
-            ->where('is_read', 0)
-            ->like('description', $identifier)
-            ->countAllResults() > 0;
-        if ($already) return;
+        if ($notif->alreadyRaised($category, $identifier)) return;
 
         $notif->insert([
             'category'    => $category,
             'description' => $description,
             'recipient'   => $recipient,
             'priority'    => $priority,
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);

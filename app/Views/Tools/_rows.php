@@ -15,6 +15,13 @@
       <td><?= esc($t['custodian_name'] ?? 'Unassigned') ?></td>
       <td><span class="status-badge status-<?= strtolower($t['condition_status']) ?>"><?= esc($t['condition_status']) ?></span></td>
       <td><?= (($t['availability'] ?? '') === 'Borrowed') ? esc($t['borrower_name'] ?? 'Not on record') : '—' ?></td>
+      <?php
+        // A tool that is out right now has not been returned yet, whatever it was last time.
+        $isOut = ($t['availability'] ?? '') === 'Borrowed';
+        $fmtDate = static fn($d) => !empty($d) ? date('M j, Y', strtotime($d)) : '—';
+      ?>
+      <td><?= esc($fmtDate($t['last_borrowed_date'] ?? null)) ?></td>
+      <td><?= $isOut ? '—' : esc($fmtDate($t['last_returned_date'] ?? null)) ?></td>
       <?php if ($isConsumablePage): ?>
         <?php
           $stockQty = (float) ($t['current_stock'] ?? 0);
@@ -44,5 +51,5 @@
     </tr>
   <?php endforeach; ?>
 <?php else: ?>
-  <tr><td colspan="<?= $isConsumablePage ? 10 : 9 ?>">No assets recorded yet.</td></tr>
+  <tr><td colspan="<?= $isConsumablePage ? 12 : 11 ?>">No assets recorded yet.</td></tr>
 <?php endif; ?>

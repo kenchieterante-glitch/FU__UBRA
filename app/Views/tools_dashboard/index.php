@@ -42,7 +42,7 @@
         </div>
         <div class="stat-card stat-card-clickable" onclick="toggleKpiBanner(this)" role="button" tabindex="0" data-label="Borrowed Tools" data-url="<?= base_url('tools?filter=borrowed') ?>">
             <span class="stat-icon tone-neutral"><i class="bi bi-hand-index-thumb-fill"></i></span>
-            <h3>Borrowed Tools</h3>
+            <h3>Borrowed Equipment</h3>
             <div class="value"><?= (int) $borrowed_tools ?></div>
         </div>
         <div class="stat-card stat-card-clickable" onclick="toggleKpiBanner(this)" role="button" tabindex="0" data-label="Needs Maintenance" data-url="<?= base_url('tools') ?>">

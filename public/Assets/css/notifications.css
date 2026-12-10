@@ -855,3 +855,9 @@ td .pri-critical {
   .nf-time { margin-left: 0; width: 100%; }
   .notif-wrapper .nf-act { white-space: normal; }
 }
+
+/* Status of a notification: Active (needs action) or Inactive (dealt with) */
+.st-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.st-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.st-badge.st-active { background: var(--green-bg); color: var(--green); }
+.st-badge.st-inactive { background: var(--bg-subtle); color: var(--text); opacity: .7; }

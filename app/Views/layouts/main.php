@@ -46,7 +46,7 @@
   $initials = strtoupper(substr($fullName,0,1) . (strpos($fullName,' ') !== false ? substr($fullName, strpos($fullName,' ')+1,1) : ''));
   $userPhoto = session()->get('photo');
   $userPhotoUrl = $userPhoto ? base_url('uploads/' . $userPhoto) : null;
-  if (session()->get('isLoggedIn')) { (new \App\Models\NotificationModel())->syncBorrowDueAlerts(); }
+  if (session()->get('isLoggedIn')) { $alerts = new \App\Models\NotificationModel(); $alerts->syncBorrowDueAlerts(); $alerts->syncReplacementAlerts(); $alerts->syncPmsAlerts(); }
   $topbarUnreadCount = session()->get('isLoggedIn') ? (new \App\Models\NotificationModel())->getUnreadCountForRole((string) $role) : 0;
   $logoAsset = null;
   $logoCandidates = [
@@ -231,7 +231,7 @@
       <?php endif; ?>
 
       <?php if ($isFullAccess): ?>
-      <?php $isAdminSecSection = $currentUri === 'safety' || strpos($currentUri, 'safety/') === 0 || in_array($currentUri, ['security-dept/inspection', 'security-dept/buildings', 'security-dept/guard', 'security-dept/keys', 'safety/guard-dashboard'], true); ?>
+      <?php $isAdminSecSection = $currentUri === 'safety' || strpos($currentUri, 'safety/') === 0 || in_array($currentUri, ['security-dept/fire-safety', 'security-dept/inspection', 'security-dept/buildings', 'security-dept/guard', 'security-dept/keys', 'safety/guard-dashboard'], true); ?>
       <a href="<?= base_url('safety') ?>" class="<?= $isAdminSecSection ? 'active' : '' ?>" data-tooltip="Safety & Security"><i class="bi bi-shield-fill-check"></i> <span class="nav-label">Safety &amp; Security</span></a>
       <?php endif; ?>
 
@@ -889,10 +889,20 @@ function updateSidebarToggleIcon() {
   icon.classList.toggle('bi-chevron-double-right', isCollapsed);
 }
 
+// A narrow (made smaller) window folds the sidebar to icons by itself, to leave room for the page.
+const narrowWindow = window.matchMedia('(min-width: 769px) and (max-width: 1100px)');
+function applySidebarState() {
+  const collapsed = narrowWindow.matches || localStorage.getItem('sidebarCollapsed') === 'true';
+  document.body.classList.toggle('sidebar-collapsed', collapsed);
+  updateSidebarToggleIcon();
+}
+narrowWindow.addEventListener('change', applySidebarState);
+
 function toggleSidebar() {
   document.body.classList.toggle('sidebar-collapsed');
   const isCollapsed = document.body.classList.contains('sidebar-collapsed');
-  localStorage.setItem('sidebarCollapsed', isCollapsed);
+  // Opening it in a narrow window is for now only; the choice remembered is the full-size one.
+  if (!narrowWindow.matches) localStorage.setItem('sidebarCollapsed', isCollapsed);
   updateSidebarToggleIcon();
   hideRailTooltip();
 }
@@ -953,14 +963,8 @@ document.querySelectorAll('.sidebar-nav a[data-tooltip], .sidebar-footer a[data-
   link.addEventListener('mouseleave', hideRailTooltip);
 });
 
-// Load sidebar state from localStorage on page load
-window.addEventListener('DOMContentLoaded', () => {
-  const sidebarCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
-  if (sidebarCollapsed) {
-    document.body.classList.add('sidebar-collapsed');
-  }
-  updateSidebarToggleIcon();
-});
+// Load sidebar state (remembered choice, or window width) on page load
+window.addEventListener('DOMContentLoaded', applySidebarState);
 
 // ── Dark / light mode ────────────────────────────────────────────
 // The <html data-theme="dark"> attribute is what base.css keys off of;
@@ -1204,8 +1208,65 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 <?php endif; ?>
 
+<?php
+  // Rows per page in every list (Settings > General > Records per page); 10 unless changed there.
+  $recordsPerPage = 10;
+  try {
+      $rppRow = db_connect()->table('system_settings')->where('setting_key', 'records_per_page')->get()->getRow();
+      if ($rppRow) $recordsPerPage = max(5, min(500, (int) $rppRow->setting_value));
+  } catch (\Throwable $e) { /* keep the default */ }
+?>
+<script>window.RECORDS_PER_PAGE = <?= (int) $recordsPerPage ?>;</script>
 <script>window.CAN_ARCHIVE = <?= \App\Controllers\RecordsController::canArchiveAny() ? "true" : "false" ?>; window.BULK_URL = <?= json_encode(base_url("records/bulk")) ?>;</script>
 <?= view("layouts/_bulk_select") ?>
 <?= view("layouts/_table_paging") ?>
 <?= view("layouts/_table_align") ?>
 <?= view("layouts/_row_actions") ?>
+<?= view("layouts/_section_dropdown") ?>
+<?php if ($msWording = \App\Models\ModuleStatusModel::wordingFor(uri_string())): // built-in statuses reworded or deleted in Settings ?>
+<script>
+(function () {
+  const modules = <?= json_encode($msWording, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+  const badges = '.status-badge, .avail-badge, .insp-badge, .fec-status, .ofe-status';
+  const same = (a, b) => a.trim().toLowerCase() === b.toLowerCase();
+  const find = (list, text) => list.find(s => same(text, s.key) || same(text, s.was));
+  const apply = () => modules.forEach(m => {
+    document.querySelectorAll('select').forEach(sel => {
+      // A drop-down belongs to the module when it lists at least two of its statuses.
+      if (!sel.dataset.msOwn) {
+        if ([...sel.options].filter(o => m.keys.some(k => same(o.value, k))).length < 2) return;
+        sel.dataset.msOwn = m.keys.join();
+      }
+      if (sel.dataset.msOwn !== m.keys.join()) return;
+      [...sel.options].forEach(o => {
+        const s = m.list.find(x => same(o.value, x.key));
+        if (!s) return;
+        o.value = o.value; // keep the stored value when the wording changes
+        if (o.textContent !== s.label) o.textContent = s.label;
+        o.hidden = s.deleted;
+      });
+    });
+    document.querySelectorAll(badges).forEach(el => {
+      const s = el.children.length ? null : find(m.list, el.textContent);
+      if (s && el.textContent.trim() !== s.label) el.textContent = s.label;
+    });
+  });
+  apply();
+  new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
+<?php endif; ?>
+<?php if ($msColors = \App\Models\ModuleStatusModel::allColors()): // colour the badges of statuses added in Settings ?>
+<script>
+(function () {
+  const colors = <?= json_encode($msColors, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+  const badges = '.status-badge, .avail-badge, .insp-badge, .tt-badge, .fec-status, .ofe-status';
+  const paint = () => document.querySelectorAll(badges).forEach(el => {
+    const color = colors[el.textContent.trim()];
+    if (color && !el.classList.contains('ms-' + color)) el.classList.add('ms-badge', 'ms-' + color);
+  });
+  paint();
+  new MutationObserver(paint).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
+<?php endif; ?>

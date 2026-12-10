@@ -223,7 +223,7 @@ class SportsDeptController extends BaseController
             'alerts_json'  => $this->jsonForScript($alerts),
             'alert_cols'   => ['Equipment', 'What', 'Status'],
             'alert_titles' => ['red' => 'Urgent now', 'yellow' => 'Keep an eye on'],
-            'conditions' => self::CONDITIONS,
+            'conditions' => $this->conditions(),
             'locations'  => $this->locationOptions($tools),
             'custodians' => $this->custodianOptions(),
             // overview needs these two from the borrowing side as well
@@ -314,7 +314,7 @@ class SportsDeptController extends BaseController
             'category'         => self::CATEGORY,
             'location'         => $location ?: null,
             'custodian'        => trim((string) $this->request->getPost('custodian')) ?: null,
-            'condition_status' => in_array($cond, self::CONDITIONS, true) ? $cond : 'Good',
+            'condition_status' => in_array($cond, $this->conditions(), true) ? $cond : 'Good',
             'availability'     => 'Available',
             'unit'             => 'pcs',
             'is_facilities'    => 0,
@@ -322,5 +322,11 @@ class SportsDeptController extends BaseController
         ]);
 
         return $this->back('equipment', 'success', "{$name} added.");
+    }
+
+    /** The built-in conditions plus the ones added in Settings. */
+    private function conditions(): array
+    {
+        return array_merge(self::CONDITIONS, array_keys(\App\Models\ModuleStatusModel::added('condition')));
     }
 }

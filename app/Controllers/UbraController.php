@@ -168,6 +168,52 @@ class UbraController extends BaseController
         return $this->response->setJSON(['reply' => $reply, 'role' => 'assistant']);
     }
 
+    // Settings > PMS > "Analyze with Mr. UBRA": a written reading of the forecast. Not saved to the chat history.
+    public function analyzeMaintenance()
+    {
+        if (!$this->session->get('isLoggedIn')) {
+            return $this->response->setStatusCode(401)->setJSON(['error' => 'Unauthorized']);
+        }
+        $role = strtolower((string) $this->session->get('role'));
+        if (!in_array($role, \App\Libraries\MaintenanceForecast::ROLES, true)) {
+            return $this->response->setStatusCode(403)->setJSON(['error' => 'This analysis is for the administrator and Safety and Security.']);
+        }
+        $apiKey = $this->getApiKey();
+        if (empty($apiKey)) {
+            return $this->response->setJSON(['error' => 'No AI key yet. Add one in Settings > AI Configuration. The forecast above still works without it.']);
+        }
+
+        $system = 'You are Mr. UBRA, the maintenance analyst of a university. Use only the figures given; never invent numbers, prices or names. '
+                . 'Answer in plain English, under 220 words, with three short headings: **Situation**, **What is coming**, **What to do first** (up to 4 bullets). '
+                . 'Predictions come from recorded expiry dates; say so if the data is too thin to say more.';
+        $messages = [['role' => 'user', 'content' => 'Analyze this replaceable equipment and preventive maintenance data: ' . json_encode(\App\Libraries\MaintenanceForecast::build())]];
+
+        $reply = null;
+        $httpCode = 0;
+        $lookups = new \App\Libraries\UbraTools($role);
+        if (str_starts_with($apiKey, 'sk-ant-')) {
+            [$httpCode, , $reply] = $this->chatAnthropic($apiKey, $system, $messages, $lookups);
+        } elseif (str_starts_with($apiKey, 'gsk_')) {
+            [$httpCode, , $reply] = $this->chatOpenAiCompatible('https://api.groq.com/openai/v1/chat/completions', 'openai/gpt-oss-120b',
+                ['Authorization: Bearer ' . $apiKey], $system, $messages, $lookups);
+        } elseif (str_starts_with($apiKey, 'sk-or-')) {
+            [$httpCode, , $reply] = $this->chatOpenAiCompatible('https://openrouter.ai/api/v1/chat/completions', 'minimax/minimax-m3:free',
+                ['Authorization: Bearer ' . $apiKey, 'HTTP-Referer: ' . base_url(), 'X-Title: UBRA'], $system, $messages, $lookups);
+        } elseif (str_starts_with($apiKey, 'AIzaSy') || str_starts_with($apiKey, 'AQ.')) {
+            // Gemini is called without lookups
+            [$httpCode, $response] = $this->callGemini($apiKey, $system, $messages);
+            if ($httpCode === 200 && $response) $reply = json_decode($response, true)['candidates'][0]['content']['parts'][0]['text'] ?? null;
+        }
+
+        if (!$reply) {
+            return $this->response->setJSON(['error' => $httpCode === 429
+                ? "The AI provider's free limit was reached. Wait a minute and try again."
+                : 'Mr. UBRA could not be reached. The forecast above still works.']);
+        }
+
+        return $this->response->setJSON(['reply' => $reply]);
+    }
+
     // Recent history for the logged-in user, oldest first (ready to render
     // top-to-bottom as-is) — powers both the full /ubra page and the
     // floating chat widget on every other page.
@@ -722,7 +768,7 @@ class UbraController extends BaseController
             . "HOW UBRA IS ORGANIZED (use these exact names when pointing users to a page):\n"
             . "- Sidebar tabs: Dashboard, Personnel Management, Facilities Monitoring, Equipment Management, Vehicle Management, Safety & Security, Calendar, Notifications, Report Center, Mr. UBRA AI, Settings. Inside a tab, the user switches sections with the section icon (the grid icon beside the search box); there are no sidebar sub-menus.\n"
             . "- Dashboard: summary tiles (Open Items, Unreturned Items, Vehicles in Use, Maintenance Due, Waste Stations Done, Buildings Covered, Floors Covered), Recent Activity and Trip Tickets.\n"
-            . "- Personnel Management: sections All Personnel, Drivers, Janitors, Carpentries Shop, Maintenance (with trades such as Electrician, Plumber, Welder), Construction Workers and Security. Staff come from FU MIS with the Sync with FU MIS button (there is no manual Add Personnel); records can be viewed, edited and archived. Job orders: Personnel Monitoring page > Manage Job Orders.\n"
+            . "- Personnel Management: sections All Personnel, Drivers, Janitors, Carpentries Shop, Maintenance (with trades such as Electrician, Plumber, Welder), Construction Workers and Security. Staff come from FU MIS with the Sync with FU MIS button in Settings > FU MIS Sync (there is no manual Add Personnel); records can be viewed, edited and archived. Job orders: Personnel Monitoring page > Manage Job Orders.\n"
             . "- Facilities Monitoring: sections Overview (includes the Supplies Out of Stock list), Repair Requests (Facilities account), Aircon Care, Waste Watch (daily weigh-in of 3 bins per station: non-biodegradable, biodegradable, hazardous; Today's Check, Daily Log, Segregation Summary) and Building Check (monthly result per building).\n"
             . "- Equipment Management: sections All Equipment, Power Tools, Supplies & Materials, Sports Equipment and Borrowing (borrow, return, Borrow History with Date Returned).\n"
             . "- Vehicle Management: sections Overview, Vehicle List (fuel logs; a GPS Device ID links a vehicle to its tracker), GPS Tracker (Show Map opens the live fleet map; clicking a vehicle row opens its popup with live details and Route History at the top: set From and To, click Show Route, then Play to replay it) and Trip Tickets (requests, approval, dispatch).\n"

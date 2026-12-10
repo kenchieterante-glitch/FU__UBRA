@@ -54,7 +54,7 @@ class NotificationController extends BaseController
             'notifications'  => $rows,
             'unread_count'   => count(array_filter($all, fn($n) => (int) ($n['is_read'] ?? 0) === 0)),
             'today_count'    => count($todaysAlerts),
-            'today_done_count' => count(array_filter($todaysAlerts, fn($n) => ($n['status'] ?? 'Pending') !== 'Pending')),
+            'today_done_count' => count(array_filter($todaysAlerts, fn($n) => !NotificationModel::isActiveStatus($n['status'] ?? 'Active'))),
             'upcoming_count' => count(array_filter($all, fn($n) => strtolower($n['priority'] ?? '') === 'routine')),
             'draft_count'    => count($drafts),
             'supervisors'    => $supervisorList,
@@ -152,7 +152,7 @@ class NotificationController extends BaseController
         if (!$this->session->get('isLoggedIn')) {
             return $this->response->setStatusCode(401)->setJSON(['error' => 'Unauthorized']);
         }
-        $this->notifModel->update($id, ['status' => 'Dismissed', 'is_read' => 1, 'read_at' => date('Y-m-d H:i:s')]);
+        $this->notifModel->update($id, ['status' => NotificationModel::STATUS_INACTIVE, 'is_read' => 1, 'read_at' => date('Y-m-d H:i:s')]);
         return $this->response->setJSON(['success' => true]);
     }
 
@@ -163,10 +163,11 @@ class NotificationController extends BaseController
         }
         $act = ucfirst($this->request->getPost('action') ?? 'reviewed');
         $notif = $this->notifModel->find($id);
-        $this->notifModel->update($id, ['status' => $act, 'is_read' => 1, 'read_at' => date('Y-m-d H:i:s')]);
+        // Whatever was done (verify, assign, order...), the notification is now Inactive; the action goes in the activity log.
+        $this->notifModel->update($id, ['status' => NotificationModel::STATUS_INACTIVE, 'is_read' => 1, 'read_at' => date('Y-m-d H:i:s')]);
         $module = ucfirst(NotificationModel::CATEGORY_MODULE[$notif['category'] ?? ''] ?? 'safety');
         $this->logActivity($module, "{$act} notification: " . ($notif['category'] ?? "#{$id}"));
-        return $this->response->setJSON(['success' => true, 'new_status' => $act]);
+        return $this->response->setJSON(['success' => true, 'new_status' => NotificationModel::STATUS_INACTIVE, 'action' => $act]);
     }
 
     public function saveDraft()
@@ -206,7 +207,7 @@ class NotificationController extends BaseController
             return $this->response->setJSON(['success' => false, 'message' => 'Draft not found.']);
         }
         $this->notifModel->update($id, [
-            'status'     => 'Pending',
+            'status'     => 'Active',
             'is_read'    => 0,
             'created_at' => date('Y-m-d H:i:s'),
         ]);
@@ -311,7 +312,7 @@ class NotificationController extends BaseController
         $critical = array_slice(array_values(array_filter(
             NotificationModel::scopeToRole($this->notifModel->getAllSorted(), $role),
             fn($n) => strtoupper($n['priority'] ?? '') === 'CRITICAL'
-                && in_array(strtolower((string) ($n['status'] ?? '')), ['pending', 'notified', ''], true)
+                && NotificationModel::isActiveStatus($n['status'] ?? '')
         )), 0, 20);
         $shape = fn($n) => [
             'id'          => (int) $n['id'],

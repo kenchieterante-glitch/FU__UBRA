@@ -130,7 +130,7 @@
       <button class="shift-filter-chip" data-kind="done" onclick="filterShiftsByStat('done')">Completed</button>
       <button class="shift-filter-chip" data-kind="pending" onclick="filterShiftsByStat('pending')">Pending</button>
       <select id="shiftFloorFilter" class="shift-floor-filter" onchange="filterShiftsByFloor(this.value)">
-        <option value="">All floors</option>
+        <option value="">All Floors</option>
       </select>
     </div>
     <div class="shift-cards" id="shiftCards"></div>
@@ -157,7 +157,7 @@
       <div class="icon-select-wrap">
         <i class="bi bi-building"></i>
         <select id="inventoryBuildingFilter" class="shift-floor-filter icon-select" onchange="filterInventoryByBuilding(this.value)">
-          <option value="">All buildings</option>
+          <option value="">All Buildings</option>
         </select>
       </div>
     </div>
@@ -174,7 +174,7 @@
       <h2 class="pane-title"><i class="bi bi-clock-history"></i> Refill Log</h2>
     </div>
     <div class="table-wrap">
-      <table class="sj-table" data-no-bulk data-no-page>
+      <table class="sj-table" data-no-bulk>
         <thead>
           <tr><th>Item</th><th>Quantity Added</th><th>Date &amp; Time</th><th>Performed By</th></tr>
         </thead>
@@ -954,7 +954,7 @@ function refreshShiftFloorOptions() {
   if (!select) return;
   const floors = Array.from(new Set(janStaff.map(s => s.floor).filter(Boolean))).sort();
   const current = select.value;
-  select.innerHTML = '<option value="">All floors</option>' +
+  select.innerHTML = '<option value="">All Floors</option>' +
     floors.map(f => `<option value="${f}">${f}</option>`).join('');
   select.value = floors.includes(current) ? current : '';
   shiftsFloorFilter = select.value || null;
@@ -1052,7 +1052,7 @@ function refreshInventoryBuildingOptions() {
   if (select.dataset.list === buildings.join('|')) return; // unchanged: don't close an open dropdown
   select.dataset.list = buildings.join('|');
   const current = select.value;
-  select.innerHTML = '<option value="">All buildings</option>' + buildings.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  select.innerHTML = '<option value="">All Buildings</option>' + buildings.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
   select.value = buildings.includes(current) ? current : '';
   inventoryBuildingFilter = select.value || null;
 }

@@ -4,10 +4,10 @@
   .tp-footer.tp-off{display:none !important}
 </style>
 <script>
-// Paging for every table, same as the Notification Center: 10 rows per page, "Showing x–y of z entries", page buttons.
+// Paging for every table, same as the Notification Center: rows per page from Settings (50 unless changed), "Showing x–y of z entries", page buttons.
 // Pages work on top of each page's own filters (rows a filter hides never count) and of the select-all boxes.
 (function () {
-  var PAGE_SIZE = 10;
+  var PAGE_SIZE = window.RECORDS_PER_PAGE || 10;
   var SKIP_IDS = { activityTable: 1, notifTable: 1 };   // these already page themselves
 
   function eligible(table) {
@@ -43,9 +43,8 @@
     this.footer = document.createElement('div');
     this.footer.className = 'tp-footer';
     this.footer.style.display = 'none';
-    // The footer goes after the box that scrolls the table, so it stays put while the list scrolls.
+    // The footer goes right after the table's box, outside any sideways scrolling.
     var anchor = table.closest('.table-wrap, .table-scroll, [class*="table-scroll"]') || table; // includes tools-, vehicles- and personnel-table-scroll
-    this.scroller = anchor;
     anchor.parentNode.insertBefore(this.footer, anchor.nextSibling);
   }
 
@@ -75,7 +74,7 @@
       opts = opts || {};
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tp-btn' + (opts.active ? ' active' : ''); b.textContent = text; b.disabled = !!opts.disabled;
-      b.onclick = function () { self.page = page; self.render(); self.scroller.scrollTop = 0; };
+      b.onclick = function () { self.page = page; self.render(); };
       wrap.appendChild(b);
     }
     function gap() { var s = document.createElement('span'); s.className = 'tp-gap'; s.textContent = '…'; wrap.appendChild(s); }
@@ -117,5 +116,10 @@
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
   }
   run();
+  // Cells are kept to one line (cut with "…"), so the full text shows as a tooltip when it was cut.
+  document.addEventListener('mouseover', function (e) {
+    var td = e.target.closest ? e.target.closest('td') : null;
+    if (td && !td.title && td.scrollWidth > td.clientWidth + 1) td.title = td.textContent.trim().replace(/\s+/g, ' ');
+  });
 })();
 </script>

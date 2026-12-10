@@ -99,6 +99,14 @@ $draft_count = $draft_count ?? 0;
                                 </select>
                             </div>
                             <div class="filter-row">
+                                <label for="stateFilter">Status</label>
+                                <select id="stateFilter" onchange="filterTable()">
+                                    <option value="">All Statuses</option>
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
+                            </div>
+                            <div class="filter-row">
                                 <label for="catFilter">Category</label>
                                 <select id="catFilter" onchange="filterTable()">
                                     <option value="">All Categories</option>
@@ -123,7 +131,7 @@ $draft_count = $draft_count ?? 0;
                             <div class="filter-row">
                                 <label for="priFilter">Priority</label>
                                 <select id="priFilter" onchange="filterTable()">
-                                    <option value=""> All Priorities</option>
+                                    <option value="">All Priorities</option>
                                     <option value="CRITICAL"> Critical</option>
                                     <option value="MODERATE"> Moderate</option>
                                     <option value="ROUTINE"> Routine</option>
@@ -152,7 +160,8 @@ $draft_count = $draft_count ?? 0;
                         <?php else: ?>
                             <?php foreach ($notifications as $n): ?>
                             <?php
-                                $status   = $n['status'] ?? 'Pending';
+                                $status   = $n['status'] ?? 'Active';
+                                $isActive = \App\Models\NotificationModel::isActiveStatus($status);
                                 $isRead   = (bool) ($n['is_read'] ?? false);
                                 $priority = strtoupper($n['priority'] ?? 'ROUTINE');
                                 $priClass = match($priority) {
@@ -172,6 +181,8 @@ $draft_count = $draft_count ?? 0;
                                     'Vehicle Expiry'        => 'bi-card-checklist',
                                     'Fire Extinguisher Installed' => 'bi-fire',
                                     'Fire Extinguisher Expiring Soon' => 'bi-hourglass-split',
+                                    'Safety Equipment Replacement'    => 'bi-shield-exclamation',
+                                    'Preventive Maintenance Due'      => 'bi-calendar2-check',
                                     'Aircon Unit Registered'      => 'bi-snow2',
                                     'Aircon Needs Cleaning'       => 'bi-snow2',
                                     'Cleaning Scheduled'          => 'bi-brush',
@@ -200,6 +211,9 @@ $draft_count = $draft_count ?? 0;
                                     'Equipment Needs Repair'                                   => 'assets-dept/vehicles',
                                     'Vehicle Service Due'                                      => 'assets-dept/vehicles',
                                     'Travel Reminder'                                          => 'travel',
+                                    'Preventive Maintenance Due'                               => 'settings#pms',
+                                    // the list with the Record Replacement button; the safety role only has its own copy
+                                    'Safety Equipment Replacement'                             => strtolower((string) session()->get('role')) === 'safety' ? 'safety/floor-plans' : 'security-dept/fire-safety',
                                     'Sports Equipment Borrowed', 'Sports Equipment Overdue', 'Sports Equipment Due Soon',
                                     'Sports Equipment Needs Repair'                            => 'tools/sports-equipment',
                                     'Consumable Low Stock'                                     => 'facilities/janitorial',
@@ -238,6 +252,7 @@ $draft_count = $draft_count ?? 0;
                                 data-read="<?= $isRead ? 'read' : 'unread' ?>"
                                 data-today="<?= $isToday ? '1' : '0' ?>"
                                 data-status="<?= $isDraft ? 'draft' : 'live' ?>"
+                                data-state="<?= $isDraft ? 'draft' : ($isActive ? 'active' : 'inactive') ?>"
                                 data-search="<?= strtolower(esc(($n['category'] ?? '') . ' ' . ($n['description'] ?? '') . ' ' . ($n['recipient'] ?? ''))) ?>"
                                 <?php if ($catRoute && !$isDraft): ?>data-route="<?= base_url($catRoute) ?>" title="Go to <?= esc($n['category'] ?? 'related module') ?>"<?php endif; ?>
                             >
@@ -260,6 +275,7 @@ $draft_count = $draft_count ?? 0;
                                     <div class="nf-top">
                                         <span class="cat-label"><?= esc($n['category'] ?? '—') ?></span>
                                         <span class="pri-badge <?= $priClass ?>"><?= $priority ?></span>
+                                        <?php if (!$isDraft): ?><span class="st-badge <?= $isActive ? 'st-active' : 'st-inactive' ?>"><?= $isActive ? 'Active' : 'Inactive' ?></span><?php endif; ?>
                                         <span class="nf-time" title="<?= esc(date('M j, Y g:i A', $ts)) ?>"><?= esc($ago) ?></span>
                                     </div>
                                     <div class="desc-cell"><?= esc($n['description'] ?? '—') ?></div>
@@ -285,6 +301,7 @@ $draft_count = $draft_count ?? 0;
                                         'Vehicle Expiry'        => 'reviewed',
                                         'Fire Extinguisher Installed'     => 'verified',
                                         'Fire Extinguisher Expiring Soon' => 'verified',
+                                        'Safety Equipment Replacement'    => 'verified',
                                         'Aircon Unit Registered'          => 'verified',
                                         'Aircon Needs Cleaning'           => 'verified',
                                         'Cleaning Scheduled'          => 'assigned',
@@ -301,7 +318,7 @@ $draft_count = $draft_count ?? 0;
                                                 <i class="bi bi-trash3-fill"></i>
                                             </button>
                                         </div>
-                                    <?php elseif ($status === 'Pending'): ?>
+                                    <?php elseif ($isActive): ?>
                                         <button class="action-btn"
                                             onclick="openNotifDetail(<?= $n['id'] ?>, '<?= $approveAs ?>', this)"
                                             data-category="<?= esc($n['category'] ?? '—', 'attr') ?>"
@@ -312,7 +329,7 @@ $draft_count = $draft_count ?? 0;
                                             Verify
                                         </button>
                                     <?php else: ?>
-                                        <span class="action-done"><i class="bi bi-check-circle-fill"></i> Done</span>
+                                        <span class="action-done" title="Inactive: already dealt with"><i class="bi bi-check-circle-fill"></i></span>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -478,6 +495,7 @@ function filterTable() {
     const cat  = document.getElementById('catFilter').value.toLowerCase();
     const pri  = document.getElementById('priFilter').value;
     const read = document.getElementById('readFilter').value;
+    const state = document.getElementById('stateFilter').value;
     const term = document.getElementById('searchInput').value.toLowerCase();
 
     const rows = Array.from(document.querySelectorAll('#notifTable tbody .notif-row'));
@@ -487,7 +505,7 @@ function filterTable() {
 
     fuStatCards({
         rows,
-        inScope: row => matchesPlace(row) && (!pri || row.dataset.pri === pri) && (!read || row.dataset.read === read),
+        inScope: row => matchesPlace(row) && (!pri || row.dataset.pri === pri) && (!read || row.dataset.read === read) && (!state || row.dataset.state === state),
         tests: {
             unread: row => live(row) && row.dataset.read === 'unread',
             today: row => live(row) && row.dataset.today === '1',
@@ -553,7 +571,7 @@ document.querySelectorAll('.stat-card-clickable').forEach(card => {
 
 // ── Pagination (client-side, over already-filtered rows) ─────────
 let currentPage = 1;
-const NOTIF_PAGE_SIZE = 10;
+const NOTIF_PAGE_SIZE = window.RECORDS_PER_PAGE || 10;
 
 function applyPagination() {
     const rows = Array.from(document.querySelectorAll('#notifTable tbody .notif-row'))
@@ -674,8 +692,11 @@ function doAction(id, action, btn) {
             row.classList.remove('row-unread');
             row.classList.add('row-read');
             row.dataset.read = 'read';
-            // Replace button with Done chip
-            btn.outerHTML = '<span class="action-done"><i class="bi bi-check-circle-fill"></i> Done</span>';
+            // The notification is now Inactive: update its badge and replace the button with a check mark
+            row.dataset.state = 'inactive';
+            const badge = row.querySelector('.st-badge');
+            if (badge) { badge.classList.remove('st-active'); badge.classList.add('st-inactive'); badge.textContent = 'Inactive'; }
+            btn.outerHTML = '<span class="action-done" title="Inactive: already dealt with"><i class="bi bi-check-circle-fill"></i></span>';
             decrementUnread();
         })
         .catch(() => {

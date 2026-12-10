@@ -2819,7 +2819,7 @@ tr.row-blink td {
     margin-bottom: 18px;
 }
 
-/* Facilities tables follow the Tools Management look: toolbar card, flat maroon header, roomy rows, scrolling body */
+/* Facilities tables follow the Tools Management look: toolbar card, flat maroon header, roomy rows, paged (no inner scrolling) */
 :is(.stat-cards ~ .fac-pane, .stat-cards ~ .bld-page) .fe-toolbar-row {
     background: var(--card);
     border: 1px solid rgba(150, 150, 160, .15);
@@ -2831,8 +2831,7 @@ tr.row-blink td {
 :is(.stat-cards ~ .fac-pane, .stat-cards ~ .bld-page, .status-tables, #statInline) .table-wrap {
     border: none;
     border-radius: 0;
-    max-height: 520px;
-    overflow: auto;
+    overflow-x: auto;
 }
 
 :is(.stat-cards ~ .fac-pane, .stat-cards ~ .bld-page, .status-tables, #statInline) .sj-table thead th {

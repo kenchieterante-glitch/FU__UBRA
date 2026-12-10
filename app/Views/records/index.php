@@ -63,7 +63,6 @@ $slug = fn($s) => strtolower(str_replace(' ', '-', trim((string) $s)));
     </div>
 
     <style>
-      @media (min-width:1100px){.rec-stats-7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}.rec-stats-7 .stat-card{flex:none;width:auto;min-width:0;max-width:none;padding-left:8px;padding-right:8px}.rec-stats-7 .stat-card h3{white-space:normal;text-align:center;min-height:2.6em;display:flex;align-items:center;justify-content:center}}
       .stat-card.is-active{border-color:#800000;box-shadow:0 0 0 2px rgba(128,0,0,.25),var(--shadow)}
       /* Category filter: small chips */
       .rec-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
@@ -114,7 +113,7 @@ $slug = fn($s) => strtolower(str_replace(' ', '-', trim((string) $s)));
                 <button type="button" class="rec-icon-btn" data-value="report" title="Reports"><i class="bi bi-file-earmark-bar-graph"></i></button>
             </div>
             <select id="statusFilter" onchange="filterTable()">
-                <option value="">All Status</option>
+                <option value="">All Statuses</option>
                 <option value="borrowed">Borrowed</option>
                 <option value="returned">Returned</option>
                 <option value="pending">Pending</option>
@@ -290,7 +289,7 @@ $slug = fn($s) => strtolower(str_replace(' ', '-', trim((string) $s)));
                 <p style="margin:6px 0 0;font-size:12px;color:var(--text);">Tick records to <strong>Restore</strong> them to their module or <strong>Delete permanently</strong>. Records past their department's retention (<?= esc(implode(' · ', array_map(fn($d, $m) => "$d $m mo", array_keys($retentionByDept), $retentionByDept))) ?>) can also be cleared in Settings → Archive &amp; Retention.</p>
             </div>
             <div class="table-scroll">
-                <table class="rec-table" id="archivedTable" data-bulk-endpoint="<?= base_url('records/bulk') ?>" data-bulk-actions="restore,delete">
+                <table class="rec-table" id="archivedTable" data-bulk-endpoint="<?= base_url('records/bulk') ?>" data-bulk-actions="restore">
                     <thead><tr><th>Archived on</th><th>Category</th><th>Type</th><th>Record</th><th>Details</th></tr></thead>
                     <tbody>
                     <?php if (empty($archivedRows)): ?>
@@ -593,7 +592,7 @@ fillSubTypes();
 
 // ── Filtering ────────────────────────────────────────────────────
 let currentPage = 1;
-const PAGE_SIZE = 10;
+const PAGE_SIZE = window.RECORDS_PER_PAGE || 10;
 
 function getIconFilterValue(groupId) {
     const active = document.querySelector(`#${groupId} .rec-icon-btn.active`);

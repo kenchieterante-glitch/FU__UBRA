@@ -86,6 +86,7 @@ $borrowDetails = tool_borrow_details($recordList, $badgeClassFor);
         <th>Borrower</th>
         <th>Date Borrowed</th>
         <th>Due Date</th>
+        <th>Date Returned</th>
         <th>Quantity</th>
         <th>Status</th>
         <th>Actions</th>

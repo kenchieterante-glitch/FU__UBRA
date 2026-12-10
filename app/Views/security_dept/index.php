@@ -87,7 +87,7 @@ $zoomSelect = function (string $svgId) use ($buildings) {
           <div class="filter-row">
             <label for="fsStatusFilter">Status</label>
             <select id="fsStatusFilter" onchange="applyFsFilters()">
-              <option value="">All statuses</option>
+              <option value="">All Statuses</option>
               <option>Good</option><option>Needs Repair</option><option>Needs Refill</option>
               <option>Defective</option><option>Missing</option>
               <option value="Overdue">Check Overdue</option><option value="Due in 7 Days">Check Due in 7 Days</option>
@@ -152,19 +152,20 @@ $zoomSelect = function (string $svgId) use ($buildings) {
     <?php foreach ($equipment_types as $i => $t): ?>
       <button class="sub-tab<?= $i === 0 ? ' active' : '' ?>" data-fs="<?= $i ?>" onclick="switchFsTab(<?= $i ?>)"><?= esc($t) ?></button>
     <?php endforeach; ?>
+    <button class="sub-tab" data-fs="<?= count($equipment_types) ?>" onclick="switchFsTab(<?= count($equipment_types) ?>)"><i class="bi bi-clock-history"></i> Replacement History</button>
   </div>
 
   <?php foreach ($equipment_types as $i => $t): ?>
     <div class="fs-pane" id="fs-pane-<?= $i ?>" style="<?= $i === 0 ? '' : 'display:none' ?>">
       <div class="table-wrap">
         <table class="sj-table" data-bulk-endpoint="<?= base_url('records/bulk') ?>" data-bulk-actions="archive">
-          <thead><tr><th>Code</th><th>Building</th><th>Floor</th><th>Details</th><th>Next Check</th><th>Status</th></tr></thead>
+          <thead><tr><th>Code</th><th>Building</th><th>Floor</th><th>Details</th><th>Next Check</th><th>Status</th><?php if ($can_replace): ?><th>Action</th><?php endif; ?></tr></thead>
           <tbody class="fs-body">
             <?php $list = $equipment_by_type[$t] ?? []; if (empty($list)): ?>
-              <tr><td colspan="6" class="empty-row">No <?= esc(strtolower($t)) ?> recorded yet.</td></tr>
+              <tr><td colspan="<?= $can_replace ? 7 : 6 ?>" class="empty-row">No <?= esc(strtolower($t)) ?> recorded yet.</td></tr>
             <?php else: foreach ($list as $r): $shown = $r['status'] !== 'Working' ? $r['status'] : ($r['due'] === 'OK' ? 'Good' : $r['due']); ?>
               <tr class="fs-row" style="cursor:pointer" onclick="showFsDetail(this)"<?= !empty($r['bulk']) ? ' data-bulk-key="' . esc($r['bulk']) . '"' : '' ?>
-                  data-type="<?= esc($r['type']) ?>" data-code="<?= esc($r['code']) ?>" data-building="<?= esc($r['building']) ?>" data-floor="<?= esc($r['floor'] ?? '') ?>"
+                  data-repl="<?= esc((string) ($r['repl'] ?? '')) ?>" data-type="<?= esc($r['type']) ?>" data-code="<?= esc($r['code']) ?>" data-building="<?= esc($r['building']) ?>" data-floor="<?= esc($r['floor'] ?? '') ?>"
                   data-status="<?= esc($r['status']) ?>" data-due="<?= esc($r['due']) ?>" data-shown="<?= esc($shown) ?>" data-next="<?= esc((string) $r['next']) ?>"
                   data-installed="<?= esc((string) ($r['installed'] ?? '')) ?>" data-expires="<?= esc((string) ($r['expires'] ?? '')) ?>" data-detail="<?= esc((string) $r['detail']) ?>" data-remarks="<?= esc((string) ($r['remarks'] ?? '')) ?>">
                 <td><strong><?= esc($r['code']) ?></strong></td>
@@ -173,6 +174,7 @@ $zoomSelect = function (string $svgId) use ($buildings) {
                 <td><?= esc($r['detail'] ?: '—') ?></td>
                 <td><?= !empty($r['next']) ? date('M d, Y', strtotime($r['next'])) : '—' ?></td>
                 <?= fac_cell($shown) ?>
+                <?php if ($can_replace): ?><td><?php if (!empty($r['repl'])): ?><button type="button" class="btn-maroon-sm" onclick="event.stopPropagation(); openReplace(this.closest('tr'))">Record Replacement</button><?php else: ?>—<?php endif; ?></td><?php endif; ?>
               </tr>
             <?php endforeach; endif; ?>
           </tbody>
@@ -181,6 +183,56 @@ $zoomSelect = function (string $svgId) use ($buildings) {
     </div>
   <?php endforeach; ?>
 </div>
+
+  <div class="fs-pane" id="fs-pane-<?= count($equipment_types) ?>" style="display:none">
+    <div class="table-wrap">
+      <table class="sj-table" data-no-bulk>
+        <thead><tr><th>Date Replaced</th><th>Equipment</th><th>Code</th><th>Building</th><th>Floor</th><th>Old Expiry</th><th>New Expiry</th><th>Replaced By</th><th>Notes</th></tr></thead>
+        <tbody>
+          <?php $day = fn($d) => $d ? date('M d, Y', strtotime($d)) : '—'; ?>
+          <?php foreach ($replacements as $h): ?>
+            <tr class="rh-row">
+              <td><?= $day($h['replaced_on']) ?></td>
+              <td><?= esc($h['equipment_type']) ?></td>
+              <td><strong><?= esc($h['code']) ?></strong></td>
+              <td><?= esc($h['building'] ?? '—') ?></td>
+              <td><?= esc($h['floor'] ?: '—') ?></td>
+              <td><?= $day($h['old_expires_on']) ?></td>
+              <td><?= $day($h['new_expires_on']) ?></td>
+              <td><?= esc($h['replaced_by'] ?? '—') ?></td>
+              <td><?= esc($h['notes'] ?: '—') ?></td>
+            </tr>
+          <?php endforeach; ?>
+          <?php if (!$replacements): ?><tr><td colspan="9" class="empty-row">No replacements recorded yet. Open an item and press Record Replacement.</td></tr><?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<?php if ($can_replace): ?>
+<div class="modal" id="fsReplaceModal" style="z-index:3500">
+  <div class="modal-box">
+    <h3>Record Replacement</h3>
+    <form method="post" action="<?= base_url((strtolower((string) session()->get('role')) === 'security' ? 'security-dept' : 'safety') . '/replacements') ?>">
+      <?= csrf_field() ?>
+      <input type="hidden" name="item" id="replItem">
+      <p class="required-note"><strong id="replName"></strong></p>
+      <label>Date Replaced <span class="required-mark">*</span></label>
+      <input type="date" name="replaced_on" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>" required>
+      <label>New Expiry Date <span class="required-mark">*</span></label>
+      <input type="date" name="new_expires_on" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" required>
+      <label>Next Check</label>
+      <input type="date" name="next_check">
+      <label>Notes</label>
+      <textarea name="notes" rows="2" maxlength="255" placeholder="Optional — e.g. supplier or receipt number"></textarea>
+      <div class="modal-actions" style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn-cancel" onclick="document.getElementById('fsReplaceModal').style.display='none'">Cancel</button>
+        <button type="submit" class="btn-submit">Save Replacement</button>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
 
 <div class="modal" id="fsAddModal">
   <div class="modal-box modal-box-wide">
@@ -285,7 +337,7 @@ $zoomSelect = function (string $svgId) use ($buildings) {
           <div class="filter-row">
             <label for="gStatusFilter">Key status</label>
             <select id="gStatusFilter" onchange="applyGFilters()">
-              <option value="">All</option><option value="Borrowed">Borrowed</option><option value="Returned">Returned</option>
+              <option value="">All Statuses</option><option value="Borrowed">Borrowed</option><option value="Returned">Returned</option>
             </select>
           </div>
           <div class="filter-row">
@@ -451,7 +503,7 @@ $zoomSelect = function (string $svgId) use ($buildings) {
           <div class="filter-row">
             <label for="inStatusFilter">Safety status</label>
             <select id="inStatusFilter" onchange="applyInFilters()">
-              <option value="">All</option><option>Safe</option><option>Urgent</option><option>Unsafe</option><option value="Pending inspection">Pending inspection</option>
+              <option value="">All Statuses</option><option>Safe</option><option>Urgent</option><option>Unsafe</option><option value="Pending inspection">Pending inspection</option>
             </select>
           </div>
           <div class="filter-row">
@@ -893,6 +945,7 @@ function applyFsFilters() {
     const okS = !st || r.dataset.status === st || r.dataset.due === st || r.dataset.shown === st;
     r.style.display = okQ && okS ? '' : 'none';
   });
+  document.querySelectorAll('.rh-row').forEach(r => { r.style.display = !q || r.textContent.toLowerCase().includes(q) ? '' : 'none'; });
   fuLinkedCards(cardData, { q, fields: [{ value: st, column: /status|check|due/i }] });
 }
 function sortFsRows() {
@@ -913,8 +966,18 @@ function showFsDetail(row) {
   document.getElementById('fsDetailBody').innerHTML = detailGrid([
     ['Building', d.building], ['Floor', d.floor || '—'], ['Details', d.detail || '—'],
     ['Status', d.shown], ['Installed', fpFmtDate(d.installed)], ['Next check', d.next || '—'], ['Expires', fpFmtDate(d.expires)],
-  ]) + `<div style="margin-top:14px;"><div class="text-muted">Remarks</div>${esc(d.remarks || '—')}</div>`;
+  ]) + `<div style="margin-top:14px;"><div class="text-muted">Remarks</div>${esc(d.remarks || '—')}</div>`
+    + (d.repl && document.getElementById('fsReplaceModal') ? '<div style="margin-top:14px;text-align:right;"><button type="button" class="btn-maroon-sm" id="replOpen">Record Replacement</button></div>' : '');
+  const open = document.getElementById('replOpen');
+  if (open) open.onclick = () => openReplace(row);
   document.getElementById('fsDetailModal').style.display = 'flex';
+}
+function openReplace(row) {
+  const d = row.dataset;
+  document.getElementById('replItem').value = d.repl;
+  document.getElementById('replName').textContent = `${d.type} — ${d.code}, ${d.building}`;
+  document.getElementById('fsDetailModal').style.display = 'none';
+  document.getElementById('fsReplaceModal').style.display = 'flex';
 }
 function openFsAdd() { fsAddToggle(); document.getElementById('fsAddModal').style.display = 'flex'; }
 function closeFsAdd() { document.getElementById('fsAddModal').style.display = 'none'; }

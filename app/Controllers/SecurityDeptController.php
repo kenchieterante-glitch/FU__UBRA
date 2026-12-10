@@ -70,10 +70,12 @@ class SecurityDeptController extends BaseController
 
         foreach ((new FireExtinguisherModel())->orderBy('location', 'ASC')->findAll() as $e) {
             $status = in_array($e['status'], ['Defective', 'Missing'], true) ? $e['status']
-                : ($e['status'] === 'Refillable' ? 'Needs Refill' : 'Working');
+                : ($e['status'] === 'Refillable' ? 'Needs Refill'
+                : (isset(\App\Models\ModuleStatusModel::added('extinguisher')[$e['status']]) ? $e['status'] : 'Working'));
             [$status, $due] = $this->expiryAdjust($status, $this->dueState($e['next_due']), $e['expires_on'] ?? null);
             $rows[] = [
                 'bulk'     => 'fire:' . $e['id'],
+                'repl'     => 'fire:' . $e['id'],
                 'type'     => 'Fire Extinguisher',
                 'code'     => $e['unit_id'],
                 'building' => $e['location'],
@@ -92,6 +94,7 @@ class SecurityDeptController extends BaseController
             [$status, $due] = $this->expiryAdjust($e['status'], $this->dueState($e['next_check']), $e['expires_on'] ?? null);
             $rows[] = [
                 'bulk'     => 'safetyeq:' . $e['id'],
+                'repl'     => 'safetyeq:' . $e['id'],
                 'type'     => $e['equipment_type'],
                 'code'     => $e['code'],
                 'building' => $e['building'],
@@ -130,6 +133,7 @@ class SecurityDeptController extends BaseController
                 'detail'   => 'Placed on floor plan',
                 'remarks'  => null,
                 'src'      => 'plan',
+                'repl'     => in_array($m['equipment_type'], ['Fire Extinguisher', 'Smoke Detector'], true) ? 'marker:' . $m['id'] : null,
             ];
         }
 
@@ -281,6 +285,8 @@ class SecurityDeptController extends BaseController
             'section'     => $section,
             'pageCss'     => 'safety.css',
             'buildings'   => FireExtinguisherModel::BUILDINGS,
+            'can_replace' => $this->canReplace(),
+            'replacements' => $section === 'fire-safety' ? $this->replacementHistory() : [],
             'open_plans'  => $section === 'fire-safety' && ($this->request->getGet('plans') === '1' || trim(uri_string(), '/') === 'safety/floor-plans'),
             'active_stat' => $stat ?: null,
             'stat_rows'   => ($data['stat_detail'][$stat] ?? null),
@@ -1066,6 +1072,81 @@ class SecurityDeptController extends BaseController
         }
 
         return redirect()->to($back)->with('success', "{$type} {$code} added.");
+    }
+
+    // Who may record that safety equipment was replaced.
+    private function canReplace(): bool
+    {
+        return in_array(strtolower((string) session()->get('role')), ['administrator', 'security', 'safety'], true);
+    }
+
+    private function replacementHistory(): array
+    {
+        try {
+            return db_connect()->table('equipment_replacements')->orderBy('replaced_on', 'DESC')->orderBy('id', 'DESC')->get()->getResultArray();
+        } catch (\Throwable $e) {
+            return []; // the table is not there yet (migration not run)
+        }
+    }
+
+    // Records a replacement and moves the item on to its new expiry date, so it stops raising alerts.
+    public function storeReplacement()
+    {
+        if (!session()->get('isLoggedIn')) return redirect()->to('/login');
+        $back = strtolower((string) session()->get('role')) === 'safety' ? '/safety/floor-plans' : '/security-dept/fire-safety'; // the list view, where the history tab is
+        if (!$this->canReplace()) return redirect()->to($back)->with('error', 'You cannot record replacements.');
+
+        [$source, $id] = array_pad(explode(':', (string) $this->request->getPost('item'), 2), 2, '');
+        $tables = ['fire' => 'fire_extinguishers', 'safetyeq' => 'safety_equipment', 'marker' => 'floor_plan_markers'];
+        $db = db_connect();
+        $item = isset($tables[$source]) ? $db->table($tables[$source])->where('id', (int) $id)->get()->getRowArray() : null;
+        // the item as the page lists it: type, code, building and floor
+        $shown = null;
+        foreach ($this->equipmentRows() as $r) {
+            if (($r['repl'] ?? null) === "{$source}:{$id}") { $shown = $r; break; }
+        }
+        if (!$item || !$shown) return redirect()->to($back)->with('error', 'That equipment no longer exists.');
+
+        $replacedOn = $this->dateOrNull($this->request->getPost('replaced_on'));
+        $expires    = $this->dateOrNull($this->request->getPost('new_expires_on'));
+        $nextCheck  = $this->dateOrNull($this->request->getPost('next_check'));
+        if (!$replacedOn || $replacedOn > date('Y-m-d')) return redirect()->to($back)->with('error', 'Pick the date it was replaced (today or earlier).');
+        if (!$expires || $expires <= date('Y-m-d') || $expires <= $replacedOn) return redirect()->to($back)->with('error', 'The new expiry date must be in the future.');
+
+        $update = ['expires_on' => $expires];
+        if ($source === 'fire') {
+            $update += ['status' => 'New', 'installed_on' => $replacedOn, 'last_inspection' => $replacedOn];
+            if ($nextCheck) $update['next_due'] = $nextCheck;
+        } elseif ($source === 'safetyeq') {
+            $update += ['status' => 'Working', 'installed_on' => $replacedOn, 'last_checked' => $replacedOn];
+            if ($nextCheck) $update['next_check'] = $nextCheck;
+        } else {
+            $update += ['status' => 'Working'];
+        }
+
+        $db->transStart();
+        $db->table($tables[$source])->where('id', (int) $id)->update($update);
+        $db->table('equipment_replacements')->insert([
+            'source'         => $source,
+            'item_id'        => (int) $id,
+            'equipment_type' => $shown['type'],
+            'code'           => $shown['code'],
+            'building'       => $shown['building'],
+            'floor'          => $shown['floor'],
+            'old_expires_on' => $item['expires_on'] ?: null,
+            'replaced_on'    => $replacedOn,
+            'new_expires_on' => $expires,
+            'replaced_by'    => session()->get('full_name') ?: 'Unknown',
+            'notes'          => mb_substr(trim((string) $this->request->getPost('notes')), 0, 255) ?: null,
+            'created_at'     => date('Y-m-d H:i:s'),
+        ]);
+        $db->transComplete();
+        if (!$db->transStatus()) return redirect()->to($back)->with('error', 'The replacement could not be saved.');
+
+        cache()->delete('replacement_sync_ran'); // bring the building's alert up to date on the next page
+        $this->logActivity('Safety', "Replaced {$shown['type']} {$shown['code']} at {$shown['building']}");
+
+        return redirect()->to($back)->with('success', "Replacement of {$shown['code']} recorded.");
     }
 
     public function storeInspection()

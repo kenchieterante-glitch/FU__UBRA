@@ -36,7 +36,7 @@ helper('facilities');
   </div>
   <div class="stat-card stat-card-clickable" data-card="borrowed" onclick="filterToolsByStat('borrowed')" role="button" tabindex="0">
     <span class="stat-icon tone-neutral"><i class="bi bi-hand-index-thumb-fill"></i></span>
-    <h3>Borrowed Tools</h3>
+    <h3>Borrowed Equipment</h3>
     <div class="value" id="statBorrowedTools"><?= esc((string) ((int) ($borrowed_tools ?? 0))) ?></div>
   </div>
   <div class="stat-card stat-card-clickable" data-card="maintenance" onclick="filterToolsByStat('maintenance')" role="button" tabindex="0">
@@ -98,13 +98,14 @@ helper('facilities');
             </select>
           </div>
           <div class="filter-row">
-            <label for="toolsCondition">Condition</label>
+            <label for="toolsCondition">Management Condition</label>
             <select id="toolsCondition" onchange="filterToolsTable()">
               <option value="">All Conditions</option>
               <option value="Excellent">Excellent</option>
               <option value="Good">Good</option>
               <option value="Fair">Fair</option>
               <option value="Poor">Poor</option>
+              <?= \App\Models\ModuleStatusModel::options('condition') ?>
             </select>
           </div>
           <div class="filter-row">
@@ -122,8 +123,8 @@ helper('facilities');
                 <div class="dd-select-option" data-value="2-desc" role="option">Category (Z&ndash;A)</div>
                 <div class="dd-select-option" data-value="5-asc" role="option">Condition (A&ndash;Z)</div>
                 <div class="dd-select-option" data-value="5-desc" role="option">Condition (Z&ndash;A)</div>
-                <div class="dd-select-option" data-value="<?= $isConsumablePage ? 8 : 7 ?>-asc" role="option">Status (A&ndash;Z)</div>
-                <div class="dd-select-option" data-value="<?= $isConsumablePage ? 8 : 7 ?>-desc" role="option">Status (Z&ndash;A)</div>
+                <div class="dd-select-option" data-value="<?= $isConsumablePage ? 10 : 9 ?>-asc" role="option">Status (A&ndash;Z)</div>
+                <div class="dd-select-option" data-value="<?= $isConsumablePage ? 10 : 9 ?>-desc" role="option">Status (Z&ndash;A)</div>
                 <?php if ($isConsumablePage): ?>
                   <div class="dd-select-option" data-value="7-asc" role="option">Stock (Low&ndash;High)</div>
                   <div class="dd-select-option" data-value="7-desc" role="option">Stock (High&ndash;Low)</div>
@@ -147,6 +148,8 @@ helper('facilities');
       <th>Custodian</th>
       <th>Condition</th>
       <th>Borrower</th>
+      <th>Date Borrowed</th>
+      <th>Date Returned</th>
       <?php if ($isConsumablePage): ?><th>Stock</th><?php endif; ?>
       <th>Status</th>
       <th>Actions</th>
@@ -233,7 +236,7 @@ helper('facilities');
             <div class="fg">
               <label>Condition</label>
               <select name="condition_status">
-                <?php foreach (['Excellent', 'Good', 'Fair', 'Poor'] as $cond): ?>
+                <?php foreach (array_merge(['Excellent', 'Good', 'Fair', 'Poor'], array_keys(\App\Models\ModuleStatusModel::added('condition'))) as $cond): ?>
                   <option value="<?= esc($cond) ?>" <?= $t['condition_status'] === $cond ? 'selected' : '' ?>><?= esc($cond) ?></option>
                 <?php endforeach; ?>
               </select>
@@ -669,6 +672,7 @@ function makeToolQrPdf() {
             <option>Good</option>
             <option>Fair</option>
             <option>Poor</option>
+            <?= \App\Models\ModuleStatusModel::options('condition') ?>
           </select>
         </div>
       </div>

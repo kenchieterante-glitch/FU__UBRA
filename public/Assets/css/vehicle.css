@@ -372,3 +372,12 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Notes on a vehicle record (detail popup) */
+.vd-note-form { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
+.vd-note-form textarea { flex: 1; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; resize: vertical; }
+.vd-note-form .btn-add { flex: 0 0 auto; padding: 8px 14px; }
+.vd-note { padding: 8px 0; border-top: 1px solid var(--line); }
+.vd-note-text { font-size: 13px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vd-note-meta { margin-top: 2px; font-size: 11px; opacity: .65; }
+.vd-note-empty { font-size: 12.5px; opacity: .65; }

@@ -102,7 +102,7 @@
                         <div class="filter-row">
                           <label for="statusFilter">GPS Status</label>
                           <select id="statusFilter" onchange="filterTable()">
-                            <option value="">All GPS Status</option>
+                            <option value="">All GPS Statuses</option>
                             <option value="Online">Online</option>
                             <option value="Offline">Offline</option>
                           </select>
@@ -115,6 +115,7 @@
                             <option value="In Use">In Use</option>
                             <option value="Reserved">Reserved</option>
                             <option value="Maintenance">Maintenance</option>
+                            <?= \App\Models\ModuleStatusModel::options('vehicle') ?>
                           </select>
                         </div>
                         <div class="filter-row">
@@ -216,7 +217,8 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="action-btns">
+                                    <div class="action-buttons action-btns" onclick="event.stopPropagation()">
+                                        <button type="button" class="icon-btn" title="View Details" aria-label="View details" onclick="openVehicleModal(<?= (int) $v['id'] ?>)"><i class="bi bi-eye-fill"></i></button>
                                         <button class="icon-btn sync" title="Sync GPS"
                                             onclick="event.stopPropagation(); syncVehicle(<?= $v['id'] ?>, this)">
                                             <i class="bi bi-arrow-clockwise"></i>

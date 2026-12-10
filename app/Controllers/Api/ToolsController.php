@@ -104,7 +104,7 @@ class ToolsController extends BaseApiController
                 . ($department ? " ({$department})" : '') . " — due back on {$dueText}.",
             'recipient'   => 'Equipment Office',
             'priority'    => 'MODERATE',
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);

@@ -56,7 +56,7 @@ class AssetDeptController extends BaseController
             'description' => $text,
             'recipient'   => 'Motor Pool',
             'priority'    => $priority,
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);
@@ -426,8 +426,8 @@ class AssetDeptController extends BaseController
             'plate_no'          => $plate,
             'type'              => trim((string) $this->request->getPost('type')) ?: null,
             'driver_id'         => $driver ?: null,
-            'availability'      => in_array($avail, ['Available', 'In Use', 'Maintenance', 'Reserved', 'Inactive'], true) ? $avail : 'Available',
-            'inspection_status' => in_array($insp, ['Completed', 'Due Soon', 'Expired'], true) ? $insp : 'Due Soon',
+            'availability'      => in_array($avail, array_merge(['Available', 'In Use', 'Maintenance', 'Reserved', 'Inactive'], array_keys(\App\Models\ModuleStatusModel::added('vehicle'))), true) ? $avail : 'Available',
+            'inspection_status' => in_array($insp, array_merge(['Completed', 'Due Soon', 'Expired'], array_keys(\App\Models\ModuleStatusModel::added('inspection'))), true) ? $insp : 'Due Soon',
         ]);
 
         return $this->back('vehicles', 'success', "Vehicle {$name} added.");

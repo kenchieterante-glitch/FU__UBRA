@@ -22,7 +22,9 @@ class UbraTools
         'list_repair_requests'    => ['facilities'],
         'list_waste_today'        => ['facilities', 'janitorial'],
         'list_cleaning_shifts'    => ['facilities', 'janitorial'],
-        'list_fire_safety'        => ['security'],
+        'list_fire_safety'        => ['security', 'safety'],
+        'maintenance_forecast'    => ['security', 'safety'],
+        'list_pms_tasks'          => ['facilities', 'security', 'safety'],
         'list_safety_inspections' => ['security'],
         'list_borrowed_keys'      => ['security'],
         'list_vehicles'           => ['security', 'assets'],
@@ -65,6 +67,8 @@ class UbraTools
                 'filter'   => ['type' => 'string', 'enum' => ['expired', 'inspection_due', 'problem', 'all'], 'description' => 'expired = past expiry; inspection_due = next check within 30 days or overdue; problem = defective, missing or needs repair'],
                 'building' => ['type' => 'string', 'description' => 'Optional building name or part of it'],
             ]],
+            ['maintenance_forecast', 'Prediction and analysis of replaceable safety equipment (expired, expiring in 30 / 90 days and 12 months, by month, priority buildings, replacements done) and of the PMS preventive maintenance schedule, with recommendations.', []],
+            ['list_pms_tasks', 'PMS preventive maintenance tasks with how often they repeat, next due date and assignee, and the latest completed ones.', []],
             ['list_safety_inspections', 'Monthly building safety inspection results, plus buildings not yet inspected that month.', [
                 'month' => ['type' => 'string', 'description' => 'YYYY-MM; default this month'],
             ]],
@@ -247,6 +251,21 @@ class UbraTools
         }
 
         return $this->rows($q) + ['today' => $today];
+    }
+
+    private function maintenance_forecast(array $a): array
+    {
+        return MaintenanceForecast::build();
+    }
+
+    private function list_pms_tasks(array $a): array
+    {
+        $q = $this->db->table('pms_schedules')->select('title, area, every_count, every_unit, next_due, assigned_to')->orderBy('next_due', 'ASC');
+
+        return $this->rows($q) + [
+            'recently_done' => $this->db->table('pms_logs')->select('title, area, due_on, done_on, done_by')->orderBy('id', 'DESC')->limit(10)->get()->getResultArray(),
+            'today'         => date('Y-m-d'),
+        ];
     }
 
     private function list_safety_inspections(array $a): array

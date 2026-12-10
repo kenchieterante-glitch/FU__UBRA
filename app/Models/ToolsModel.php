@@ -30,9 +30,14 @@ class ToolsModel extends Model
     // the existing newest-added-first order below them.
     private const RECENT_ACTIVITY_ORDER = '(SELECT MAX(bra.last_activity_at) FROM borrow_records bra WHERE bra.tool_id = tools.id)';
 
+    // Date Borrowed / Date Returned columns: the tool's latest borrow and latest return.
+    private const BORROW_DATES_SELECT = 'tools.*, tools.custodian as custodian_name, br.borrower as borrower_name, '
+        . '(SELECT MAX(b2.borrowed_date) FROM borrow_records b2 WHERE b2.tool_id = tools.id) AS last_borrowed_date, '
+        . '(SELECT MAX(rr.return_date) FROM return_records rr WHERE rr.tool_id = tools.id) AS last_returned_date';
+
     public function getAllWithDetails()
     {
-        $builder = $this->select('tools.*, tools.custodian as custodian_name, br.borrower as borrower_name')
+        $builder = $this->select(self::BORROW_DATES_SELECT)
                         ->join(self::BORROWER_JOIN_TABLE, self::BORROWER_JOIN_COND, 'left', false)
                         ->where('tools.is_archived', 0)
                         ->orderBy(self::RECENT_ACTIVITY_ORDER, 'DESC', false)
@@ -42,7 +47,7 @@ class ToolsModel extends Model
 
     public function getByCategory($category)
     {
-        return $this->select('tools.*, tools.custodian as custodian_name, br.borrower as borrower_name')
+        return $this->select(self::BORROW_DATES_SELECT)
                     ->join(self::BORROWER_JOIN_TABLE, self::BORROWER_JOIN_COND, 'left', false)
                     ->where('tools.category', $category)
                     ->where('tools.is_archived', 0)

@@ -383,8 +383,8 @@ class RecordsController extends BaseController
         return $allowed === null || ($dept !== null && in_array($dept, $allowed, true));
     }
 
-    // Bulk archive / permanent delete from the Reports Hub table. Keys look like "borrow:12" or "report:7".
-    // Permanent delete only removes records that are already archived.
+    // Bulk archive / restore / dispose from the Reports Hub table. Keys look like "borrow:12" or "report:7".
+    // Archived records are never deleted: they stay in the archive until someone restores them.
     public function bulk()
     {
         if (!$this->session->get('isLoggedIn') || !self::canArchiveAny()) {
@@ -392,7 +392,10 @@ class RecordsController extends BaseController
         }
         $action = (string) $this->request->getPost('action');
         $keys   = (array) $this->request->getPost('keys');
-        if (!in_array($action, ['archive', 'delete', 'restore', 'dispose'], true) || !$keys) {
+        if ($action === 'delete') {
+            return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => 'Archived records are kept in the archive and cannot be deleted. Restore them instead.']);
+        }
+        if (!in_array($action, ['archive', 'restore', 'dispose'], true) || !$keys) {
             return $this->response->setStatusCode(422)->setJSON(['ok' => false, 'message' => 'Nothing selected.']);
         }
 
@@ -545,9 +548,14 @@ class RecordsController extends BaseController
 
     public function purgeArchive()
     {
-        if (!$this->session->get('isLoggedIn') || !$this->canManageArchive()) {
-            return redirect()->to('/settings#archive')->with('error', 'You are not allowed to delete archived records.');
-        }
+        // Archived records are kept for good. This used to delete the ones past their retention period;
+        // the address stays only so an old page or bookmark gets a clear answer instead of an error.
+        return redirect()->to('/settings#archive')->with('error', 'Archived records stay in the archive and are not deleted.');
+    }
+
+    /** Kept for reference only: the old permanent clean-up, no longer reachable from any route. */
+    private function purgeArchiveDisabled()
+    {
         $db = \Config\Database::connect();
         $deleted = array_fill_keys(array_keys(\App\Libraries\DepartmentScope::CATEGORIES), 0);
         foreach ($this->expiredArchives() as $x) {

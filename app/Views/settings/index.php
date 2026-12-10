@@ -38,14 +38,14 @@
             </div>
             <?php
             $navGroups = [
-                'Preferences'    => [['general', 'bi-sliders', 'General']],
+                'Preferences'    => [['general', 'bi-sliders', 'General'], ['statuses', 'bi-tags-fill', 'Statuses'], ['pms', 'bi-calendar2-check', 'PMS']],
                 'Access'         => [['users', 'bi-people-fill', 'Users'], ['roles', 'bi-shield-lock-fill', 'Roles'], ['permissions', 'bi-key-fill', 'Permissions']],
                 'Communication'  => [['email', 'bi-envelope-fill', 'Email'], ['notifications', 'bi-bell-fill', 'Notifications']],
-                'Integrations'   => [['google', 'bi-calendar3', 'Google Calendar'], ['gps', 'bi-broadcast', 'GPS API'], ['ai', 'bi-robot', 'AI Configuration']],
+                'Integrations'   => [['mis', 'bi-arrow-repeat', 'FU MIS Sync'], ['google', 'bi-calendar3', 'Google Calendar'], ['gps', 'bi-broadcast', 'GPS API'], ['ai', 'bi-robot', 'AI Configuration']],
                 'Security & Data'=> [['security', 'bi-shield-fill-check', 'Security'], ['audit', 'bi-journal-text', 'Audit Logs'], ['archive', 'bi-archive-fill', 'Archive & Retention']],
             ];
             foreach ($navGroups as $groupName => $items):
-                $visible = array_filter($items, fn($i) => !($i[0] === 'archive' && !$canManageArchive));
+                $visible = array_filter($items, fn($i) => !($i[0] === 'archive' && !$canManageArchive) && !($i[0] === 'mis' && !$canSyncMis));
                 if (!$visible) continue;
             ?>
             <div class="stg-nav-group" data-group>
@@ -115,6 +115,15 @@
                         </div>
                     </div>
                     <div class="form-group">
+                        <label>Records per page</label>
+                        <select name="records_per_page">
+                            <?php foreach (\App\Controllers\SettingsController::RECORDS_PER_PAGE_CHOICES as $n): ?>
+                                <option value="<?= $n ?>" <?= (string) ($settings['records_per_page'] ?? '10') === $n ? 'selected' : '' ?>><?= $n ?> records</option>
+                            <?php endforeach; ?>
+                        </select>
+                        <div class="field-hint">How many rows each list shows before the next page. It applies to every list in the system.</div>
+                    </div>
+                    <div class="form-group">
                         <label>Google Calendar API Key</label>
                         <input type="text" name="api_key"
                             value="<?= esc($settings['api_key'] ?? '') ?>"
@@ -125,6 +134,157 @@
                         Save Changes
                     </button>
                 </form>
+            </div>
+
+            <?= view('settings/_pms', ['pms_tasks' => $pms_tasks, 'pms_logs' => $pms_logs, 'forecast' => $forecast]) ?>
+
+            <!-- ── STATUSES ───────────────────────────────────────── -->
+            <div id="tab-statuses" class="tab-pane">
+                <?php
+                // Every status in the system: what it means, whether a person or the system sets it, and what it depends on.
+                $statusGroups = [
+                    'Notifications' => [
+                        ['Active', 'The alert still needs action.', 'System (when the alert is raised)', 'Which alert types are switched on in Settings > Notifications; the role decides which alerts a person sees.'],
+                        ['Inactive', 'The alert has been verified or otherwise dealt with.', 'Person (Verify)', '—'],
+                    ],
+                    'Equipment' => [
+                        ['Available', 'In stock and can be borrowed.', 'System (after a return)', '—'],
+                        ['Borrowed', 'Out with a borrower and not yet returned.', 'System (when borrowed)', '—'],
+                        ['Consumed', 'A supply item that was used up.', 'System (when issued)', 'The item\'s stock level.'],
+                        ['Maintenance', 'Being repaired or serviced.', 'Person', '—'],
+                        ['Disposal', 'Marked for disposal.', 'Person', '—'],
+                        ['Overdue', 'Borrowed and past its return date.', 'System, worked out from the return date', 'The return date of the borrowing.'],
+                    ],
+                    'Vehicles' => [
+                        ['GPS: Online, Offline', 'Whether the tracker is reporting.', 'System, from the GPS server', 'GPS API settings and the vehicle\'s GPS Device ID.'],
+                    ],
+                    'Trip tickets' => [
+                        ['Submitted, Reviewed, Approved', 'Request and approval steps.', 'Person', '—'],
+                        ['In Transit, Completed', 'The trip has started or finished.', 'Guard, at the gate check-in and check-out', '—'],
+                        ['Rejected, Cancelled', 'The trip will not happen.', 'Person', '—'],
+                    ],
+                    'Work orders' => [
+                        ['Pending, In Progress, Completed', 'Progress of a repair request.', 'Person', '—'],
+                    ],
+                    'Fire extinguishers' => [
+                        ['Overdue', 'Past its next inspection date.', 'System, worked out from the date', 'The unit\'s next inspection date.'],
+                    ],
+                    'Archived records' => [
+                        ['Archived', 'Moved to the archive; it stays there until restored.', 'Person', '—'],
+                        ['Past retention', 'Archived for longer than the retention period.', 'System, worked out from the archive date', 'Archive &amp; Retention months in this page.'],
+                    ],
+                ];
+                ?>
+                <p style="margin:0 0 14px;color:var(--text);font-size:13px;max-width:680px;">A reference for every status in the system. The administrator can add, edit and delete the statuses of each module below. <strong>Set by</strong> shows whether a person or the system changes it, and <strong>Depends on</strong> shows the setting or record it follows.</p>
+
+                <?php
+                // Modules whose statuses the administrator manages. A "locked" built-in is set by the system: edit only.
+                $modules = \App\Models\ModuleStatusModel::MODULES;
+                $setBy = [
+                    'waste|Logged' => ['System (after Weigh &amp; Log)', 'Today\'s weigh-in.'], 'waste|Pending' => ['System', 'Today\'s weigh-in.'], 'waste|Overdue' => ['System', 'The last weigh-in date.'],
+                    'personnel|Active' => ['Person; people added by the FU MIS sync start as Active', 'The FU MIS sync (adds new people only).'],
+                    'vehicle|Available' => ['Person, and trip tickets (when a trip ends)', 'Trip tickets.'], 'vehicle|In Use' => ['Person, and trip tickets (when a trip is approved)', 'Trip tickets.'],
+                ];
+                ?>
+                <?php foreach ($modules as $mod => $spec):
+                    $list = [];
+                    $removed = [];
+                    foreach ($status_builtins[$mod] as $key => $b) {
+                        if ($b['deleted']) { $removed[$key] = $b['label']; continue; }
+                        [$by, $dep] = $setBy["$mod|$key"] ?? ['Person', '—'];
+                        $list[] = ['id' => 0, 'key' => $key, 'label' => $b['label'], 'meaning' => $b['meaning'], 'color' => '', 'by' => $by, 'dep' => $dep, 'locked' => $b['locked']];
+                    }
+                    foreach ($module_statuses[$mod] as $s) $list[] = ['id' => (int) $s['id'], 'key' => '', 'label' => $s['label'], 'meaning' => (string) $s['meaning'], 'color' => $s['color'], 'by' => 'Person', 'dep' => '—', 'locked' => false];
+                    $word = $mod === 'condition' ? 'Condition' : 'Status';
+                ?>
+                <div style="margin:0 0 6px;font-weight:700;font-size:13px;color:var(--maroon-text);"><?= esc($spec['name']) ?></div>
+                <div class="table-scroll" style="margin-bottom:8px;">
+                    <table class="stg-table" style="width:100%;" data-no-page data-no-bulk>
+                        <thead><tr><th style="width:24%;"><?= $word ?></th><th style="width:30%;">Meaning</th><th style="width:20%;">Set by</th><th>Depends on</th><?php if ($canManageStatuses): ?><th style="width:90px;">Action</th><?php endif; ?></tr></thead>
+                        <tbody>
+                            <?php foreach ($list as $w): ?>
+                            <tr>
+                                <td><?= $w['color'] ? '<span class="tt-badge ms-' . esc($w['color'], 'attr') . '">' . esc($w['label']) . '</span>' : '<strong>' . esc($w['label']) . '</strong>' ?></td>
+                                <td><?= esc($w['meaning'] ?: '—') ?></td>
+                                <td><?= $w['by'] ?></td>
+                                <td><?= $w['dep'] ?></td>
+                                <?php if ($canManageStatuses): ?>
+                                <td>
+                                    <div class="action-buttons">
+                                        <button type="button" class="btn-maroon-sm" onclick="openStatusEdit(this)" data-module="<?= $mod ?>" data-id="<?= $w['id'] ?>" data-key="<?= esc($w['key'], 'attr') ?>" data-label="<?= esc($w['label'], 'attr') ?>" data-meaning="<?= esc($w['meaning'], 'attr') ?>" data-color="<?= esc($w['color'], 'attr') ?>">Edit</button>
+                                        <?php if ($w['locked']): ?>
+                                        <button type="button" class="btn-maroon-sm" disabled style="opacity:.45;cursor:not-allowed;" title="The system sets this status itself, so it can be renamed but not deleted.">Delete</button>
+                                        <?php elseif ($w['id']): ?>
+                                        <form action="<?= base_url('settings/statuses/remove/' . $w['id']) ?>" method="post" style="margin:0;" onsubmit="return confirm('Delete the status <?= esc($w['label']) ?>? This cannot be undone. Records using it go back to <?= esc($spec['default'] ?? 'the automatic status') ?>.')">
+                                            <?= csrf_field() ?>
+                                            <button type="submit" class="btn-maroon-sm">Delete</button>
+                                        </form>
+                                        <?php else: ?>
+                                        <form action="<?= base_url('settings/statuses/builtin') ?>" method="post" style="margin:0;" onsubmit="return confirm('Delete the status <?= esc($w['label']) ?>? It is removed from the choices. Records already using it keep it, and you can restore it here.')">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="module" value="<?= $mod ?>">
+                                            <input type="hidden" name="builtin_key" value="<?= esc($w['key'], 'attr') ?>">
+                                            <button type="submit" class="btn-maroon-sm">Delete</button>
+                                        </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                                <?php endif; ?>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <?php if ($canManageStatuses): ?>
+                <?php if ($removed): ?>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px;font-size:12px;color:var(--text);">
+                    Deleted:
+                    <?php foreach ($removed as $key => $label): ?>
+                    <form action="<?= base_url('settings/statuses/builtin') ?>" method="post" style="margin:0;">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="module" value="<?= $mod ?>">
+                        <input type="hidden" name="builtin_key" value="<?= esc($key, 'attr') ?>">
+                        <input type="hidden" name="restore" value="1">
+                        <button type="submit" class="btn-maroon-sm">Restore <?= esc($label) ?></button>
+                    </form>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
+                <form action="<?= base_url('settings/statuses/add') ?>" method="post" class="ms-add">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="module" value="<?= $mod ?>">
+                    <label><?= $word ?> name<input type="text" name="label" maxlength="30" minlength="2" required></label>
+                    <label>Meaning<input type="text" name="meaning" maxlength="160" placeholder="Optional" class="ms-wide"></label>
+                    <label>Colour<select name="color">
+                        <?php foreach (\App\Models\ModuleStatusModel::COLORS as $key => $name): ?><option value="<?= $key ?>"><?= $name ?></option><?php endforeach; ?>
+                    </select></label>
+                    <button type="submit" class="btn-maroon-sm">+ Add <?= $word ?></button>
+                </form>
+                <?php endif; ?>
+                <?php endforeach; ?>
+
+                <?php foreach ($statusGroups as $groupName => $rows): ?>
+                <div style="margin:0 0 6px;font-weight:700;font-size:13px;color:var(--maroon-text);"><?= esc($groupName) ?> <span style="font-weight:400;">(automatic or approval steps)</span></div>
+                <div class="table-scroll" style="margin-bottom:16px;">
+                    <table class="stg-table" style="width:100%;" data-no-page data-no-bulk>
+                        <thead><tr><th style="width:24%;">Status</th><th style="width:30%;">Meaning</th><th style="width:20%;">Set by</th><th>Depends on</th></tr></thead>
+                        <tbody>
+                            <?php foreach ($rows as [$st, $meaning, $by, $dep]): ?>
+                            <tr><td><strong><?= esc($st) ?></strong></td><td><?= esc($meaning) ?></td><td><?= esc($by) ?></td><td><?= $dep === '—' ? '—' : $dep ?></td></tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <?php endforeach; ?>
+
+                <div style="margin:4px 0 6px;font-weight:700;font-size:13px;color:var(--maroon-text);">Settings that change what is shown</div>
+                <ul style="margin:0 0 6px 18px;font-size:13px;line-height:1.7;">
+                    <li><strong>Notifications &rarr; alert type switches</strong> decide which kinds of alerts appear in the Notification Center.</li>
+                    <li><strong>GPS API</strong> decides whether a vehicle can show Online or Offline.</li>
+                    <li><strong>Archive &amp; Retention</strong> decides when an archived record becomes past retention.</li>
+                    <li><strong>General &rarr; Records per page</strong> decides how many rows each list shows.</li>
+                    <li><strong>Notifications &rarr; days before replacement</strong> decides how early safety equipment alerts are raised.</li>
+                </ul>
             </div>
 
             <!-- ── USERS ───────────────────────────────────────────── -->
@@ -281,10 +441,11 @@
                     <div class="toggle-list">
                         <?php
                         $toggles = [
-                            ['key'=>'notif_maintenance','label'=>'Maintenance Reminders',    'sub'=>'Email alerts before maintenance tasks are due'],
-                            ['key'=>'notif_vehicle',    'label'=>'Vehicle Alerts',           'sub'=>'Pre-trip inspection reminders and overdue alerts'],
-                            ['key'=>'notif_janitorial', 'label'=>'Janitorial Notifications', 'sub'=>'Daily checklist reminders for janitorial staff'],
-                            ['key'=>'notif_asset',      'label'=>'Asset Overdue Alerts',     'sub'=>'Notify admin when borrowed assets are not returned'],
+                            ['key'=>'notif_replacement','label'=>'Replacement Alerts',       'sub'=>'Fire extinguishers, smoke detectors and other safety equipment that is expired or near its replacement date'],
+                            ['key'=>'notif_maintenance','label'=>'Maintenance Alerts',      'sub'=>'Aircon cleaning, fire extinguisher expiry, motor pool work orders and vehicle service'],
+                            ['key'=>'notif_vehicle',    'label'=>'Vehicle Alerts',           'sub'=>'Vehicle inspection and expiry, trip ticket requests and assignments, travel reminders'],
+                            ['key'=>'notif_janitorial', 'label'=>'Janitorial Alerts',        'sub'=>'Cleaning assignments and schedules, low supplies stock'],
+                            ['key'=>'notif_asset',      'label'=>'Borrowed Equipment Alerts','sub'=>'Equipment and sports gear that is borrowed, due soon or overdue'],
                         ];
                         foreach ($toggles as $t):
                             $on = ($settings[$t['key']] ?? '1') === '1';
@@ -301,10 +462,10 @@
                         </div>
                         <?php endforeach; ?>
                     </div>
-                    <div class="form-group" style="margin-top:1.2rem;max-width:260px;">
-                        <label>Reminder Lead Days</label>
-                        <input type="number" name="reminder_days" value="<?= esc($settings['reminder_days'] ?? '') ?>" min="1" max="30" placeholder="5">
-                        <div class="field-hint">How many days before due date to send reminders.</div>
+                    <div class="form-group" style="margin-top:1.2rem;max-width:360px;">
+                        <label>Warn me this many days before replacement</label>
+                        <input type="number" name="replace_alert_days" value="<?= esc($settings['replace_alert_days'] ?? '30') ?>" min="1" max="365" required>
+                        <div class="field-hint">Used for safety equipment replacement dates and fire extinguisher inspection or refill dates.</div>
                     </div>
                     <button type="submit" class="btn-save">
                         <i class="bi bi-floppy-fill"></i> Save Notification Settings
@@ -339,6 +500,25 @@
                     Confirmed with B&G staff that Google Calendar is already used for scheduling. UBRA builds on this habit by automatically syncing all events.
                 </div>
             </div>
+
+            <?php if ($canSyncMis): ?>
+            <!-- ── FU MIS SYNC ─────────────────────────────────────── -->
+            <div id="tab-mis" class="tab-pane">
+                <div class="tab-title">FU MIS Sync</div>
+                <div class="integration-card">
+                    <div class="int-icon"><i class="bi bi-people-fill" style="color:var(--maroon)"></i></div>
+                    <div class="int-body">
+                        <div class="int-name">Personnel from the FU MIS</div>
+                        <div class="int-status" id="misSyncStatus" style="color:<?= !empty($misSync['fresh']) ? '#2e7d32' : '#b26a00' ?>"><i class="bi <?= !empty($misSync['fresh']) ? 'bi-check-circle-fill' : 'bi-exclamation-circle' ?>"></i> <span id="misSyncText"><?= esc($misSync['text']) ?></span></div>
+                        <div class="int-desc">Adds new employees and updates names, positions and departments in Personnel Management. Nobody is archived by a sync.</div>
+                    </div>
+                </div>
+                <form action="<?= site_url('personnel/sync-mis') ?>" method="post" onsubmit="syncWithMis(this); return false;" style="margin-top:1rem;">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="btn-maroon-sm"><i class="bi bi-arrow-repeat"></i> Sync with FU MIS</button>
+                </form>
+            </div>
+            <?php endif; ?>
 
             <!-- ── GPS API ─────────────────────────────────────────── -->
             <div id="tab-gps" class="tab-pane">
@@ -425,7 +605,7 @@
             <?php if ($canManageArchive): ?>
             <div id="tab-archive" class="tab-pane">
                 <div class="tab-title">Archive &amp; Retention</div>
-                <p style="margin:0 0 14px;color:var(--text);font-size:13px;max-width:560px;">Archived records are kept for the number of months set by each department. After that they can be permanently deleted (archive first, then delete).</p>
+                <p style="margin:0 0 14px;color:var(--text);font-size:13px;max-width:560px;">Archived records stay in the archive; nothing is deleted. After the number of months set for each department, an archived record is marked <strong>past retention</strong> so it can be reviewed. It can still be restored at any time.</p>
                 <form method="post" action="<?= base_url('records/retention') ?>" id="retForm" style="max-width:560px;">
                     <?= csrf_field() ?>
                     <?php foreach ($retentionByDept as $dept => $months): $slug2 = \App\Libraries\DepartmentScope::CATEGORIES[$dept]['slug']; $due = (int) ($expiredByDept[$dept] ?? 0); ?>
@@ -433,18 +613,14 @@
                         <label for="ret_<?= esc($slug2) ?>" style="flex:1;font-weight:600;margin:0;"><?= esc($dept) ?></label>
                         <input type="number" id="ret_<?= esc($slug2) ?>" name="months[<?= esc($slug2) ?>]" min="1" max="120" value="<?= (int) $months ?>" style="width:76px;padding:6px 8px;border:1px solid rgba(0,0,0,.2);border-radius:8px;text-align:center;font-weight:600;">
                         <span style="font-size:13px;color:var(--text);width:62px;">month(s)</span>
-                        <span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;<?= $due > 0 ? 'background:#fdecea;color:#c62828;' : 'background:#e8f5e9;color:#2e7d32;' ?>"><?= $due > 0 ? $due . ' ready to delete' : 'Nothing expired' ?></span>
+                        <span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;<?= $due > 0 ? 'background:#fdecea;color:#c62828;' : 'background:#e8f5e9;color:#2e7d32;' ?>"><?= $due > 0 ? $due . ' past retention' : 'None past retention' ?></span>
                     </div>
                     <?php endforeach; ?>
                 </form>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px;">
                     <button type="submit" form="retForm" class="btn-save"><i class="bi bi-check2-circle"></i> Save retention</button>
-                    <form method="post" action="<?= base_url('records/purge-archive') ?>" style="margin:0;" onsubmit="return confirm('Permanently delete every archived record that is past its department retention period? This cannot be undone.');">
-                        <?= csrf_field() ?>
-                        <button type="submit" class="btn-save" style="background:#2b2b33;"><i class="bi bi-trash3-fill"></i> Delete expired archives</button>
-                    </form>
                 </div>
-                <p style="margin:10px 0 0;font-size:12px;color:var(--text);">Deleting cannot be undone. Archive records from the Reports page first.</p>
+                <p style="margin:10px 0 0;font-size:12px;color:var(--text);">Archive and restore records from the Reports page.</p>
             </div>
             <?php endif; ?>
 
@@ -486,6 +662,43 @@
 </div>
 
 <!-- ── ADD USER MODAL ──────────────────────────────────────────── -->
+<?php if ($canManageStatuses): ?>
+<div id="editStatusModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box modal-sm">
+        <div class="modal-header">
+            <h3><i class="bi bi-tags-fill"></i> Edit Status</h3>
+            <button type="button" class="modal-close" onclick="closeStatusEdit()"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <form method="post" action="<?= base_url('settings/statuses/update') ?>">
+            <?= csrf_field() ?>
+            <input type="hidden" name="module" id="editStatusModule">
+            <input type="hidden" name="id" id="editStatusId">
+            <input type="hidden" name="builtin_key" id="editStatusKey">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Status name <span class="req">*</span></label>
+                    <input type="text" name="label" id="editStatusLabel" minlength="2" maxlength="30" required>
+                </div>
+                <div class="form-group">
+                    <label>Meaning</label>
+                    <input type="text" name="meaning" id="editStatusMeaning" maxlength="160">
+                </div>
+                <div class="form-group" id="editStatusColorRow">
+                    <label>Colour</label>
+                    <select name="color" id="editStatusColor">
+                        <?php foreach (\App\Models\ModuleStatusModel::COLORS as $key => $name): ?><option value="<?= $key ?>"><?= $name ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+                <div style="display:flex;gap:10px;justify-content:flex-end;">
+                    <button type="button" class="btn-cancel" onclick="closeStatusEdit()">Cancel</button>
+                    <button type="submit" class="btn-maroon-sm">Save Changes</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <div id="addUserModal" class="modal-overlay" style="display:none;">
     <div class="modal-box modal-sm">
         <div class="modal-header">
@@ -553,13 +766,16 @@ const STG_META = {
     roles:         ['Roles', 'System roles and their access levels. Assign roles to users in the Users section.'],
     permissions:   ['Permissions', 'Which roles can open each module. Read-only reference; enforced by the system.'],
     email:         ['Email', 'Outgoing mail through Gmail SMTP (PHPMailer).'],
-    notifications: ['Notifications', 'Choose which alerts are sent and how.'],
+    notifications: ['Notifications', 'Choose which kinds of alerts appear in the Notification Center.'],
     google:        ['Google Calendar', 'Sync maintenance events and cleaning cycles to the shared calendar.'],
     gps:           ['GPS API', 'Connection settings for the vehicle trackers.'],
     ai:            ['AI Configuration', 'Settings for Mr. UBRA, the operations assistant.'],
     security:      ['Security', 'How accounts, sessions and records are protected.'],
     audit:         ['Audit Logs', 'A trail of what happened in the system and when.'],
-    archive:       ['Archive & Retention', 'How long archived records are kept before they can be cleared.'],
+    archive:       ['Archive & Retention', 'Archived records stay in the archive. This sets when they are marked past retention.'],
+    mis:           ['FU MIS Sync', 'Bring the personnel list up to date with the university records.'],
+    pms:           ['Preventive Maintenance (PMS)', 'Recurring maintenance tasks, when they are due and what has been done.'],
+    statuses:      ['Statuses', 'What each status means, who sets it, and which settings it depends on.'],
 };
 function switchTab(id) {
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
@@ -599,7 +815,42 @@ const hash = location.hash.replace('#','');
 if (hash) switchTab(hash);
 else       switchTab('general');
 
+// ── FU MIS sync: runs in the background and shows the answer here ──
+async function syncWithMis(form) {
+    const btn = form.querySelector('button');
+    const label = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Syncing...';
+    try {
+        const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        const data = await res.json();
+        if (data.ok && data.syncText) {
+            document.getElementById('misSyncText').textContent = data.syncText;
+            const st = document.getElementById('misSyncStatus');
+            st.style.color = data.syncFresh ? '#2e7d32' : '#b26a00';
+            st.querySelector('i').className = 'bi ' + (data.syncFresh ? 'bi-check-circle-fill' : 'bi-exclamation-circle');
+        }
+        uiToast(data.message || 'FU MIS sync failed.', !data.ok);
+    } catch (e) {
+        uiToast('Could not sync. Check your connection and try again.', true);
+    }
+    btn.disabled = false;
+    btn.innerHTML = label;
+}
+
 // ── Modal helpers ──────────────────────────────────────────────
+function openStatusEdit(btn) {
+    const d = btn.dataset;
+    document.getElementById('editStatusModule').value = d.module;
+    document.getElementById('editStatusId').value = d.id;
+    document.getElementById('editStatusKey').value = d.key;
+    document.getElementById('editStatusLabel').value = d.label;
+    document.getElementById('editStatusMeaning').value = d.meaning;
+    document.getElementById('editStatusColor').value = d.color || 'blue';
+    document.getElementById('editStatusColorRow').style.display = d.key ? 'none' : ''; // built-in colours are fixed
+    document.getElementById('editStatusModal').style.display = 'flex';
+}
+function closeStatusEdit() { document.getElementById('editStatusModal').style.display = 'none'; }
 function openAddUserModal()  { document.getElementById('addUserModal').style.display = 'flex'; }
 
 // Add User: look the employee ID up in FU MIS and fill in the full name.

@@ -12,6 +12,7 @@ $sections = $role === 'security'
     ]
     : [
         'safety'                    => 'Fire Safety',
+        'security-dept/fire-safety' => 'Replacements',
         'security-dept/buildings'   => 'Building Information',
         'security-dept/inspection'  => 'Safety Inspection',
         'safety/guard-dashboard'    => 'Guard Monitoring',

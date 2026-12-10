@@ -25,143 +25,64 @@ class PersonnelController extends BaseController
 
     public function index()
     {
-        if (!session()->get('isLoggedIn')) {
-            return redirect()->to('/login');
-        }
-
-        $data = array_merge([
-            'title'       => 'Personnel Management',
-            'pageCss'     => 'personnel.css',
-            'personnel'   => $this->personnelModel->getAllWithDetails(),
-            'departments' => $this->departmentModel->findAll(),
-        ], $this->getStatCounts());
-
-        return view('personnel/index', $data);
+        return $this->renderList();
     }
 
-    public function drivers()
-    {
-        if (!session()->get('isLoggedIn')) {
-            return redirect()->to('/login');
-        }
-
-        $data = array_merge([
-            'title'       => 'Drivers',
-            'pageCss'     => 'personnel.css',
-            'personnel'   => $this->personnelModel->getDrivers(),
-            'departments' => $this->departmentModel->findAll(),
-        ], $this->getStatCounts());
-
-        return view('personnel/index', $data);
-    }
-
-    public function janitors()
-    {
-        if (!session()->get('isLoggedIn')) {
-            return redirect()->to('/login');
-        }
-
-        $data = array_merge([
-            'title'       => 'Janitors',
-            'pageCss'     => 'personnel.css',
-            'personnel'   => $this->personnelModel->getByCategory('janitors'),
-            'departments' => $this->departmentModel->findAll(),
-        ], $this->getStatCounts());
-
-        return view('personnel/index', $data);
-    }
-
-    public function carpentries()
-    {
-        if (!session()->get('isLoggedIn')) {
-            return redirect()->to('/login');
-        }
-
-        $data = array_merge([
-            'title'       => 'Carpentries Shop',
-            'pageCss'     => 'personnel.css',
-            'personnel'   => $this->personnelModel->getByCategory('carpentries'),
-            'departments' => $this->departmentModel->findAll(),
-        ], $this->getStatCounts());
-
-        return view('personnel/index', $data);
-    }
-
-    public function security()
-    {
-        if (!session()->get('isLoggedIn')) {
-            return redirect()->to('/login');
-        }
-
-        $data = array_merge([
-            'title'       => 'Security',
-            'pageCss'     => 'personnel.css',
-            'personnel'   => $this->personnelModel->getByCategory('security'),
-            'departments' => $this->departmentModel->findAll(),
-        ], $this->getStatCounts());
-
-        return view('personnel/index', $data);
-    }
-
-    public function constructionWorkers()
-    {
-        if (!session()->get('isLoggedIn')) {
-            return redirect()->to('/login');
-        }
-
-        $data = array_merge([
-            'title'       => 'Construction Workers',
-            'pageCss'     => 'personnel.css',
-            'personnel'   => $this->personnelModel->getByCategory('construction'),
-            'departments' => $this->departmentModel->findAll(),
-        ], $this->getStatCounts());
-
-        return view('personnel/index', $data);
-    }
+    // The Drivers / Janitors / ... addresses still work, but they open the same single list with that group
+    // already chosen in the filter, instead of being separate pages.
+    public function drivers()      { return $this->renderList('drivers'); }
+    public function janitors()     { return $this->renderList('janitors'); }
+    public function carpentries()  { return $this->renderList('carpentries'); }
+    public function security()     { return $this->renderList('security'); }
+    public function constructionWorkers() { return $this->renderList('construction'); }
 
     public function maintenance(?string $trade = null)
     {
-        if (!session()->get('isLoggedIn')) {
-            return redirect()->to('/login');
-        }
-
-        // Sub-pages under Maintenance (Electrician, Plumber, ...); no trade = everyone in Maintenance.
-        $trade = $trade === null ? null : strtolower($trade);
-        $trades = PersonnelScope::MAINTENANCE_TRADES;
-        if ($trade !== null && !isset($trades[$trade])) {
-            return redirect()->to('/personnel/maintenance');
-        }
-
-        $rows = $this->personnelModel->getByCategory('maintenance');
-        if ($trade !== null) {
-            $rows = array_values(array_filter($rows, static fn($p) => PersonnelScope::maintenanceTradeOf($p['position'] ?? null) === $trade));
-        }
-
-        $data = array_merge([
-            'title'       => 'Maintenance',
-            'tradeLabel'  => $trade === null ? '' : ($trades[$trade][0]),
-            'pageCss'     => 'personnel.css',
-            'personnel'   => $rows,
-            'departments' => $this->departmentModel->findAll(),
-        ], $this->getStatCounts());
-
-        return view('personnel/index', $data);
+        return $this->renderList('maintenance');
     }
 
-    // Mirrors drivers()/janitors()/etc — a filtered tab, but keyed on
-    // employment_type instead of a position keyword.
+    // Job order personnel: the same list with the Type filter set to Job Order.
     public function jobOrder()
+    {
+        return $this->renderList(null, 'joborder');
+    }
+
+    /**
+     * The one Personnel list. Everyone the role may see; the group / unit / position / status / type
+     * filters on the page do the narrowing. $presetGroup and $presetType only choose the starting filter.
+     */
+    private function renderList(?string $presetGroup = null, ?string $presetType = null)
     {
         if (!session()->get('isLoggedIn')) {
             return redirect()->to('/login');
         }
 
-        $data = array_merge([
-            'title'       => 'Job Order Personnel',
-            'pageCss'     => 'personnel.css',
-            'personnel'   => $this->personnelModel->getJobOrderPersonnel(),
-            'departments' => $this->departmentModel->findAll(),
-        ], $this->getStatCounts());
+        $role   = (string) session()->get('role');
+        $groups = PersonnelScope::groupLabels($role);
+        $rows   = array_values(array_filter(
+            $this->personnelModel->getAllWithDetails(),
+            static fn($p) => PersonnelScope::allowsPosition($role, $p['position'] ?? null)
+        ));
+        // Two statuses only: anything that is not Inactive counts as Active.
+        foreach ($rows as &$p) {
+            $p['status'] = $this->knownStatus($p['status'] ?? 'Active');
+        }
+        unset($p);
+
+        $data = [
+            'title'        => 'Personnel Management',
+            'pageCss'      => 'personnel.css',
+            'personnel'    => $rows,
+            'departments'  => $this->departmentModel->findAll(),
+            'groups'       => $groups,
+            'presetGroup'  => isset($groups[$presetGroup]) ? $presetGroup : '',
+            'presetType'   => $presetType === 'joborder' ? 'joborder' : '',
+            'total_personnel_count' => count($rows),
+            'job_order_count'       => count(array_filter($rows, static fn($p) => ($p['employment_type'] ?? 'Regular') === 'JobOrder')),
+            'active_count'          => count(array_filter($rows, static fn($p) => $p['status'] === 'Active')),
+            'inactive_count'        => count(array_filter($rows, static fn($p) => $p['status'] === 'Inactive')),
+            'jobOrders'             => (new JobOrderModel())->getForDropdown(),
+        ];
 
         return view('personnel/index', $data);
     }
@@ -345,7 +266,7 @@ class PersonnelController extends BaseController
             'department'     => $person['department_name'] ?? 'Unassigned',
             'position'       => $person['position'] ?: '—',
             'employmentType' => ($person['employment_type'] ?? 'Regular') === 'JobOrder' ? 'Job Order' : 'Regular',
-            'status'         => $person['status'] ?? 'Active',
+            'status'         => $this->knownStatus($person['status'] ?? 'Active'),
             'assignedTask'   => $person['assigned_task'] ?: 'No description',
             'activeAssignment' => $activeAssignment ? [
                 'jobOrder'   => $activeAssignment['job_order_number'] . ' — ' . $activeAssignment['job_order_title'],
@@ -376,25 +297,6 @@ class PersonnelController extends BaseController
             : redirect()->back();
     }
 
-    private function getStatCounts(): array
-    {
-        $byCategory = $this->personnelModel->countByCategory();
-
-        return [
-            'total_personnel_count' => $this->personnelModel->where('is_archived', 0)->countAllResults(),
-            'drivers_count'         => $byCategory['drivers'],
-            'janitors_count'        => $byCategory['janitors'],
-            'carpentries_count'     => $byCategory['carpentries'],
-            'maintenance_count'     => $byCategory['maintenance'],
-            'construction_count'    => $byCategory['construction'],
-            'security_count'        => $byCategory['security'],
-            'job_order_count'       => $this->personnelModel->where('is_archived', 0)->where('employment_type', 'JobOrder')->countAllResults(),
-            'active_count'          => $this->personnelModel->where('is_archived', 0)->where('status', 'Active')->countAllResults(),
-            'on_leave_count'        => $this->personnelModel->where('is_archived', 0)->where('status', 'On Leave')->countAllResults(),
-            'jobOrders'             => (new JobOrderModel())->getForDropdown(),
-        ];
-    }
-
     /**
      * "Sync with FU MIS": personnel come from the FU MIS instead of being added by hand.
      * Adds new employees and refreshes name, position and department; never archives anyone.
@@ -422,7 +324,9 @@ class PersonnelController extends BaseController
         $summary = "{$r['added']} added, {$r['updated']} updated, {$r['unchanged']} unchanged";
         $this->logActivity('Personnel', "Synced personnel with FU MIS: {$summary}");
 
-        return $reply(true, "Synced with FU MIS: {$summary}.", ['changed' => $r['added'] + $r['updated']]);
+        $sync = (new \App\Libraries\MisPersonnelSync())->lastSync($categories);
+
+        return $reply(true, "Synced with FU MIS: {$summary}.", ['changed' => $r['added'] + $r['updated'], 'syncText' => $sync['text'], 'syncFresh' => $sync['fresh']]);
     }
 
     public function edit($id)
@@ -449,7 +353,7 @@ class PersonnelController extends BaseController
                 'department_id' => $this->request->getPost('department_id'),
                 'position'      => $this->request->getPost('position'),
                 'assigned_task' => $this->request->getPost('assigned_task'),
-                'status'        => $this->request->getPost('status'),
+                'status'        => $this->knownStatus($this->request->getPost('status')),
             ]);
         } catch (\CodeIgniter\Database\Exceptions\DatabaseException $e) {
             return redirect()->back()->withInput()->with('error', 'Could not save personnel because the employee ID is already in use.');
@@ -519,5 +423,13 @@ class PersonnelController extends BaseController
         $result = $bot->send($person['telegram_chat_id'], 'FU-UBRA test message for ' . $person['full_name'] . ". Telegram alerts are working. You can ignore this.");
         $this->logActivity('Personnel', ($result['ok'] ? 'Test Telegram sent to ' : 'Test Telegram failed for ') . $person['full_name']);
         return $this->response->setJSON($result);
+    }
+
+    /** Inactive, a status added in Settings, or otherwise Active. */
+    private function knownStatus($status): string
+    {
+        $status = (string) $status;
+
+        return $status === 'Inactive' || isset(\App\Models\ModuleStatusModel::added('personnel')[$status]) ? $status : 'Active';
     }
 }

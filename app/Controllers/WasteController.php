@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Models\FireExtinguisherModel;
+use App\Models\ModuleStatusModel;
 use App\Models\NotificationModel;
 
 // Waste Watch: the supervisor weighs the segregated waste (non-biodegradable, biodegradable, hazardous)
@@ -38,6 +39,8 @@ class WasteController extends BaseController
 
         $rows = [];
         $totals = ['today' => 0.0, 'haz_today' => 0.0, 'logged' => 0, 'pending' => 0, 'overdue' => 0];
+        $custom = (new ModuleStatusModel())->activeFor('waste');
+        $picked = $this->pickedToday();
         foreach ($stations as $s) {
             $list = $byStation[$s['id']] ?? [];
             $todayLog = null; $last = null;
@@ -61,11 +64,16 @@ class WasteController extends BaseController
                 $status = 'Pending';
                 $totals['pending']++;
             }
+            // A status picked by hand for today (one the administrator added) replaces the automatic one.
+            $manual = $custom[$picked[$s['id']] ?? 0] ?? null;
+            if ($manual) $totals[strtolower($status)]--;
+
             $rows[] = [
+                'custom'   => $manual ? ['id' => (int) $manual['id'], 'label' => $manual['label'], 'color' => $manual['color']] : null,
                 'id'       => (int) $s['id'],
                 'building' => $s['building'],
                 'location' => $s['location'] ?: '—',
-                'status'   => $status,
+                'status'   => $manual ? 'custom-' . $manual['id'] : $status,
                 'high_haz' => $todayLog && (float) $todayLog['hazardous_kg'] >= self::HAZARD_LIMIT_KG,
                 'today'    => $todayLog ? ['nb' => (float) $todayLog['non_bio_kg'], 'b' => (float) $todayLog['bio_kg'], 'h' => (float) $todayLog['hazardous_kg'], 'by' => $todayLog['checked_by'], 'notes' => $todayLog['notes']] : null,
                 'last'     => $last ? $last['log_date'] : null,
@@ -93,6 +101,8 @@ class WasteController extends BaseController
             'org'       => $org,
             'today'     => $today,
             'rows'      => $rows,
+            'custom_statuses' => array_values($custom),
+            'builtins' => (new ModuleStatusModel())->builtinsFor('waste'),
             'totals'    => $totals,
             'log_rows'  => $logRows,
             'all_logs'  => array_map(fn($l) => [$l['log_date'], (int) $l['station_id'], (float) $l['non_bio_kg'], (float) $l['bio_kg'], (float) $l['hazardous_kg']], $allLogs),
@@ -102,6 +112,52 @@ class WasteController extends BaseController
             'flash_success' => session()->getFlashdata('success'),
             'flash_error'   => session()->getFlashdata('error'),
         ]);
+    }
+
+    // Today's hand-picked status per station, as [station_id => status_id].
+    private function pickedToday(): array
+    {
+        try {
+            $rows = db_connect()->table('waste_station_status')->where('status_date', date('Y-m-d'))->get()->getResultArray();
+        } catch (\Throwable $e) {
+            return []; // the table is not there yet (migration not run)
+        }
+
+        return array_column($rows, 'status_id', 'station_id');
+    }
+
+    // Sets one of the added statuses on a station for today, or goes back to the automatic one.
+    public function setStatus()
+    {
+        if (!session()->get('isLoggedIn')) return redirect()->to('/login');
+
+        $db = db_connect();
+        $stationId = (int) $this->request->getPost('station_id');
+        $statusId = (int) $this->request->getPost('status_id');
+        $station = $db->table('waste_stations')->where('id', $stationId)->where('is_archived', 0)->get()->getRowArray();
+        $statuses = (new ModuleStatusModel())->activeFor('waste');
+
+        if (!$station || ($statusId !== 0 && !isset($statuses[$statusId]))) {
+            return redirect()->to('/facilities/waste')->with('error', 'Pick a station and a status from the list.');
+        }
+
+        $today = date('Y-m-d');
+        $table = $db->table('waste_station_status');
+        $existing = $table->where('station_id', $stationId)->where('status_date', $today)->get()->getRowArray();
+
+        if ($statusId === 0) {
+            if ($existing) $table->where('id', $existing['id'])->delete();
+            return redirect()->to('/facilities/waste')->with('success', "{$station['building']} is back to the automatic status.");
+        }
+
+        $data = ['status_id' => $statusId, 'set_by' => $this->me(), 'updated_at' => date('Y-m-d H:i:s')];
+        if ($existing) {
+            $table->where('id', $existing['id'])->update($data);
+        } else {
+            $table->insert($data + ['station_id' => $stationId, 'status_date' => $today]);
+        }
+
+        return redirect()->to('/facilities/waste')->with('success', "{$station['building']} set to {$statuses[$statusId]['label']} for today.");
     }
 
     // Saves (or corrects) one station's end-of-day weigh-in.
@@ -146,7 +202,7 @@ class WasteController extends BaseController
                 'description' => "{$station['building']}: {$h} kg of hazardous waste weighed on " . date('M d, Y', strtotime($date)) . ' — schedule a pick-up.',
                 'recipient'   => 'Facilities',
                 'priority'    => 'CRITICAL',
-                'status'      => 'Notified',
+                'status'      => 'Active',
                 'channel'     => 'system',
                 'is_read'     => 0,
                 'created_at'  => date('Y-m-d H:i:s'),

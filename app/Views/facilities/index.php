@@ -87,7 +87,7 @@
           <div class="filter-row">
             <label for="woPriorityFilter">Priority</label>
             <select id="woPriorityFilter" onchange="applyWoFilters()">
-              <option value="">All priorities</option>
+              <option value="">All Priorities</option>
               <option value="Routine">Routine</option>
               <option value="Urgent">Urgent</option>
             </select>
@@ -95,7 +95,7 @@
           <div class="filter-row">
             <label for="woStatusFilter">Status</label>
             <select id="woStatusFilter" onchange="applyWoFilters()">
-              <option value="">All statuses</option>
+              <option value="">All Statuses</option>
               <option value="Pending">Pending</option>
               <option value="In Progress">In Progress</option>
             </select>
@@ -223,7 +223,7 @@
         <div class="filter-row">
           <label for="acBuildingFilter">Building</label>
           <select id="acBuildingFilter" onchange="filterAirconBuilding(this.value)">
-            <option value="">All buildings</option>
+            <option value="">All Buildings</option>
             <?php foreach ($buildings as $b): ?>
               <option value="<?= esc($b) ?>"><?= esc($b) ?></option>
             <?php endforeach; ?>
@@ -232,7 +232,7 @@
         <div class="filter-row">
           <label for="acStatusFilter">Schedule</label>
           <select id="acStatusFilter" onchange="applyAirconFilters()">
-            <option value="">All schedules</option>
+            <option value="">All Schedules</option>
             <option value="Overdue">Overdue</option>
             <option value="Due Soon">Overdue in 7 Days</option>
             <option value="Scheduled">Scheduled</option>
@@ -286,7 +286,6 @@
     <span id="acSelectedIds"></span>
     <button type="submit" class="btn-add" style="background:#c62828;"><i class="bi bi-exclamation-triangle-fill"></i> Report selected as damaged</button>
     <button type="button" class="btn-add" style="background:#555;" onclick="acBulk('archive')"><i class="bi bi-archive-fill"></i> Archive selected</button>
-    <button type="button" class="btn-add" style="background:#2b2b33;" onclick="acBulk('delete')"><i class="bi bi-trash3-fill"></i> Delete selected</button>
     <?php if (in_array(strtolower((string) session()->get('role')), ['administrator', 'facilities'], true)): ?>
     <button type="submit" class="btn-add" style="background:#555;" formaction="<?= base_url('facilities/aircon-units/dispose') ?>" onclick="return acConfirmDispose()"><i class="bi bi-trash3-fill"></i> Dispose selected</button>
     <?php endif; ?>
@@ -352,7 +351,7 @@
         <div id="zoneFilterFields"><div class="filter-row">
           <label for="janStatusFilter">Status</label>
           <select id="janStatusFilter" onchange="filterCleaning()">
-            <option value="">All statuses</option>
+            <option value="">All Statuses</option>
             <option value="Completed">Completed</option>
             <option value="In Progress">In Progress</option>
             <option value="Needs Cleaning">Needs Cleaning</option>
@@ -371,7 +370,7 @@
           <div class="filter-row">
             <label for="supCatFilter">Category</label>
             <select id="supCatFilter" onchange="applySupplyFilters()">
-              <option value="">All categories</option>
+              <option value="">All Categories</option>
               <?php foreach (array_keys($consumable_groups) as $cat): if ($cat === 'Tools') continue; ?>
                 <option value="<?= esc($cat) ?>"><?= esc($cat) ?></option>
               <?php endforeach; ?>
@@ -380,7 +379,7 @@
           <div class="filter-row">
             <label for="supStatusFilter">Stock</label>
             <select id="supStatusFilter" onchange="applySupplyFilters()">
-              <option value="">All</option>
+              <option value="">All Stock Levels</option>
               <option value="Good">Good</option>
               <option value="Out of Stock">Out of Stock</option>
             </select>
@@ -411,7 +410,7 @@
           <option value="<?= esc($zb) ?>"><?= esc($zb) ?></option>
         <?php endforeach; ?>
       </select>
-      <select class="fac-select" id="cleanFloorFilter" onchange="facFloorPicked('clean')" aria-label="Floor"><option value="">All floors</option></select>
+      <select class="fac-select" id="cleanFloorFilter" onchange="facFloorPicked('clean')" aria-label="Floor"><option value="">All Floors</option></select>
     </div>
     <div class="map-split">
       <div class="fac-map-wrap">
@@ -567,7 +566,7 @@
           <div class="filter-row">
             <label for="bldResultFilter">Result</label>
             <select id="bldResultFilter" onchange="applyBuildingFilters()">
-              <option value="">All results</option>
+              <option value="">All Results</option>
               <option value="Passed">Passed</option>
               <option value="Urgent">Urgent</option>
               <option value="Not checked">Not checked</option>
@@ -596,7 +595,7 @@
           <option value="<?= esc($zb) ?>"><?= esc($zb) ?></option>
         <?php endforeach; ?>
       </select>
-      <select class="fac-select" id="bldFloorFilter" onchange="facFloorPicked('bld')" aria-label="Floor"><option value="">All floors</option></select>
+      <select class="fac-select" id="bldFloorFilter" onchange="facFloorPicked('bld')" aria-label="Floor"><option value="">All Floors</option></select>
     </div>
     <div id="bldFloorInfo" class="text-muted" style="display:none;margin:4px 0 12px;"></div>
     <div class="map-split">
@@ -973,8 +972,8 @@ function closeBldDetail() {
 const facFloors = <?= $floors_json ?>;
 const facPick = { bld: { b: '', f: '' }, clean: { b: '', f: '' } };
 document.addEventListener('DOMContentLoaded', () => {
-  facFillFloors('', 'bldFloorFilter', 'All floors');
-  facFillFloors('', 'cleanFloorFilter', 'All floors');
+  facFillFloors('', 'bldFloorFilter', 'All Floors');
+  facFillFloors('', 'cleanFloorFilter', 'All Floors');
 });
 const facAllFloors = ['Ground Floor', '2nd Floor', '3rd Floor', '4th Floor'];
 const facFloorChecks = <?= $floor_checks_json ?>;
@@ -986,7 +985,7 @@ function facFillFloors(building, selectId, firstLabel) {
 }
 function facBuildingPicked(building, svgId, floorId, key) {
   zoomMapTo(svgId, building);
-  facFillFloors(building, floorId, 'All floors');
+  facFillFloors(building, floorId, 'All Floors');
   facPick[key] = { b: building, f: '' };
   key === 'bld' ? applyBuildingFilters() : filterCleaning();
   if (key === 'bld') showBuildingCheckDetail(building); else cleanShowFloors(building);
@@ -1277,8 +1276,7 @@ function acSelectionChanged() {
 function acBulk(kind) {
   const ids = Array.from(document.querySelectorAll('#acBody .ac-check:checked')).map(c => c.value);
   if (!ids.length) return;
-  const word = kind === 'archive' ? 'archive' : 'permanently delete';
-  if (!confirm('Are you sure you want to ' + word + ' ' + ids.length + ' aircon unit' + (ids.length === 1 ? '' : 's') + '?' + (kind === 'delete' ? ' Only archived units can be deleted.' : ''))) return;
+  if (!confirm('Are you sure you want to archive ' + ids.length + ' aircon unit' + (ids.length === 1 ? '' : 's') + '?')) return;
   const body = new URLSearchParams();
   body.append('action', kind);
   ids.forEach(id => body.append('keys[]', 'aircon:' + id));

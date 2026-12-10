@@ -1066,7 +1066,7 @@ class Api extends BaseController
             'description' => "New aircon unit ({$unitName}) registered at {$locationName}.",
             'recipient'   => 'Maintenance Team',
             'priority'    => 'ROUTINE',
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);
@@ -1174,7 +1174,7 @@ class Api extends BaseController
             'description' => "New {$type} fire extinguisher ({$unitCode}) installed at {$locationText}{$byText}.",
             'recipient'   => 'Safety Team',
             'priority'    => 'ROUTINE',
-            'status'      => 'Pending',
+            'status'      => 'Active',
             'is_read'     => 0,
             'created_at'  => date('Y-m-d H:i:s'),
         ]);
@@ -1966,7 +1966,7 @@ class Api extends BaseController
                 'description' => "{$station['building']}: {$h} kg of hazardous waste weighed on " . date('M d, Y', strtotime($date)) . ' — schedule a pick-up.',
                 'recipient'   => 'Facilities',
                 'priority'    => 'CRITICAL',
-                'status'      => 'Notified',
+                'status'      => 'Active',
                 'channel'     => 'system',
                 'is_read'     => 0,
                 'created_at'  => date('Y-m-d H:i:s'),

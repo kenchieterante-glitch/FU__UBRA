@@ -50,15 +50,15 @@ class NotificationController extends BaseApiController
 
     public function dismiss($id = null)
     {
-        $this->notifModel->update($id, ['status' => 'Dismissed', 'is_read' => 1, 'read_at' => date('Y-m-d H:i:s')]);
+        $this->notifModel->update($id, ['status' => NotificationModel::STATUS_INACTIVE, 'is_read' => 1, 'read_at' => date('Y-m-d H:i:s')]);
         return $this->ok();
     }
 
     public function action($id = null)
     {
         $act = ucfirst((string) ($this->request->getPost('action') ?: 'reviewed'));
-        $this->notifModel->update($id, ['status' => $act, 'is_read' => 1, 'read_at' => date('Y-m-d H:i:s')]);
-        return $this->ok(['new_status' => $act]);
+        $this->notifModel->update($id, ['status' => NotificationModel::STATUS_INACTIVE, 'is_read' => 1, 'read_at' => date('Y-m-d H:i:s')]);
+        return $this->ok(['new_status' => NotificationModel::STATUS_INACTIVE, 'action' => $act]);
     }
 
     public function unreadCount()
